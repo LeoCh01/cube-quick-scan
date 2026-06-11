@@ -70,6 +70,7 @@ class Cube:
     @staticmethod
     def set_color(label: str, color: tuple):
         Cube.colors[label] = color
+        _save_colors()
 
     @staticmethod
     def get_approx_color(color: tuple) -> str:

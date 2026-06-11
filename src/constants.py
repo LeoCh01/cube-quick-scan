@@ -15,3 +15,5 @@ NEIGHBORS: dict[str, dict[str, str]] = {
     'W': {'U': 'B', 'D': 'G', 'L': 'O', 'R': 'R'},
     'Y': {'U': 'G', 'D': 'B', 'L': 'O', 'R': 'R'},
 }
+
+TILE = 15

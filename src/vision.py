@@ -1,14 +1,15 @@
 import cv2
 import numpy as np
 
+from src.constants import TILE
+from src.cube import Cube
 
-# TODO: add color alignment
 
-def saturate(frame):
-    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+def saturate_image(img):
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     h, s, v = cv2.split(hsv)
     s = cv2.add(s, 20)
-    s = cv2.min(s, 100)
+    s = cv2.min(s, 150)
     hsv = cv2.merge((h, s, v))
     return cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
 
@@ -31,32 +32,52 @@ def nearest_n_center(points, n, tol=1e-9, max_iter=1000):
     return center, nearest_idx
 
 
-def find_cube(frame, original, data):
+def get_avg_color(img, data):
     if not data:
-        return
+        return None
 
     points, centers = zip(*data)
     colors = []
 
-    for i in range(len(data)):
-        mask = np.zeros(frame.shape[:2], dtype=np.uint8)
-        cv2.drawContours(mask, [points[i]], -1, 255, -1)
-        mean_color = cv2.mean(frame, mask=mask)
+    for contour, center in zip(points, centers):
+        x, y, w, h = cv2.boundingRect(contour)
+        cx, cy = center
+        r = int(min(w, h) * 0.25)
+        x1 = max(0, cx - r)
+        y1 = max(0, cy - r)
+        x2 = min(img.shape[1], cx + r)
+        y2 = min(img.shape[0], cy + r)
+
+        roi = img[y1:y2, x1:x2]
+        if roi.size == 0:
+            continue
+
+        mean_color = roi.mean(axis=(0, 1))
         colors.append(mean_color)
 
-    if len(centers) >= 3:
-        centroid, _ = nearest_n_center(colors, 3)
-        colors = [c for c in colors if np.linalg.norm(np.array(c) - centroid) < 20]
+    if len(colors) < 3:
+        return None
 
-    cv2.putText(original, f'{len(colors)}', (10, 50), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0))
-    for i, color in enumerate(colors):
-        cv2.circle(original, (25 + i * 25 + 25, 25), 10, color, -1)
+    centroid, _ = nearest_n_center(colors, 3)
+    keep = [i for i, c in enumerate(colors) if np.linalg.norm(c - centroid) < 20]
+
+    cv2.putText(
+        img,
+        str(len(keep)),
+        (10, 25),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        1,
+        (255, 0, 0)
+    )
+
+    for i in keep:
+        color = tuple(map(int, colors[i][:3]))
+        cv2.circle(img, [TILE + 10 * i, img.shape[0] - TILE * 11], 5, color, -1)
+
+    return centroid[:3]
 
 
-def run():
-    video = cv2.VideoCapture(0)
-    bg_sub = cv2.createBackgroundSubtractorMOG2(history=100, varThreshold=20)
-
+def get_contours(img):
     kernel_sharpen = np.array([
         [0, -1, 0],
         [-1, 6, -1],
@@ -64,43 +85,57 @@ def run():
     ])
     kernel_dilate = np.ones((3, 3), np.uint8)
 
-    while True:
-        ret, frame = video.read()
-        if not ret:
-            break
+    sat = saturate_image(img)
+    gray = cv2.cvtColor(sat, cv2.COLOR_BGR2GRAY)
+    sharp = cv2.filter2D(src=gray, ddepth=-1, kernel=kernel_sharpen)
+    canny = cv2.Canny(sharp, 150, 80, apertureSize=3)
+    dilated = cv2.dilate(canny, kernel_dilate, iterations=3)
 
-        frame = cv2.flip(frame, 1)
-        original = frame.copy()
-        frame = saturate(frame)
+    contours, _ = cv2.findContours(dilated, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
+    contours_list = []
 
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        sharp = cv2.filter2D(src=gray, ddepth=-1, kernel=kernel_sharpen)
-        canny = cv2.Canny(sharp, 150, 80, apertureSize=3)
-        dilated = cv2.dilate(canny, kernel_dilate, iterations=3)
+    for c in contours:
+        if cv2.contourArea(c) < 300:
+            continue
+        p = cv2.arcLength(c, True)
+        approx = cv2.approxPolyDP(c, 0.1 * p, True)
+        if len(approx) == 4 and cv2.isContourConvex(approx):
+            x, y, w, h = cv2.boundingRect(approx)
+            if 0.8 <= float(w) / h <= 1.2:
+                contours_list.append([approx, (x + w // 2, y + h // 2)])
 
-        contours, _ = cv2.findContours(dilated, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
-        contours_list = []
+    return contours_list
 
-        for c in contours:
-            if cv2.contourArea(c) < 300:
-                continue
-            p = cv2.arcLength(c, True)
-            approx = cv2.approxPolyDP(c, 0.1 * p, True)
-            if len(approx) == 4 and cv2.isContourConvex(approx):
-                x, y, w, h = cv2.boundingRect(approx)
-                if 0.8 <= float(w) / h <= 1.2:
-                    cv2.drawContours(original, [approx], -1, (0, 255, 0), 2)
-                    contours_list.append([approx, (x + w // 2, y + h // 2)])
 
-        if contours_list:
-            find_cube(frame, original, contours_list)
+def draw_cube(cube, img):
+    face_pos = {
+        'L': (1, 0),
+        'F': (1, 1),
+        'R': (1, 2),
+        'B': (1, 3),
+        'U': (0, 1),
+        'D': (2, 1),
+    }
 
-        cv2.imshow('output2', original)
-        cv2.imshow('output3', dilated)
-        cv2.imshow('output4', canny)
+    for face, grid in cube.cube.items():
+        face_row, face_col = face_pos[face]
 
-        if cv2.waitKey(1) == ord('q'):
-            break
+        face_x = face_col * 3 * TILE + TILE
+        face_y = img.shape[0] - 10 * TILE + face_row * 3 * TILE
 
-    video.release()
-    cv2.destroyAllWindows()
+        for i in range(3):
+            for j in range(3):
+                c = grid[i][j]
+
+                if c == '.':
+                    continue
+
+                color = Cube.colors.get(c, (0, 0, 0))
+
+                x1 = face_x + j * TILE
+                y1 = face_y + i * TILE
+                x2 = x1 + TILE
+                y2 = y1 + TILE
+
+                cv2.rectangle(img, (x1, y1), (x2, y2), color, -1)
+                cv2.rectangle(img, (x1, y1), (x2, y2), (40, 40, 40), 1)
