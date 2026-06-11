@@ -5,6 +5,10 @@ from src.constants import TILE
 from src.cube import Cube
 
 
+def add_text(img, text, position):
+    cv2.putText(img, text, position, cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 0, 0))
+
+
 def saturate_image(img):
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     h, s, v = cv2.split(hsv)
@@ -61,18 +65,10 @@ def get_avg_color(img, data):
     centroid, _ = nearest_n_center(colors, 3)
     keep = [i for i, c in enumerate(colors) if np.linalg.norm(c - centroid) < 20]
 
-    cv2.putText(
-        img,
-        str(len(keep)),
-        (10, 25),
-        cv2.FONT_HERSHEY_SIMPLEX,
-        1,
-        (255, 0, 0)
-    )
+    add_text(img, f'{len(colors)}', (TILE, img.shape[0] - TILE * 12))
 
     for i in keep:
-        color = tuple(map(int, colors[i][:3]))
-        cv2.circle(img, [TILE + 10 * i, img.shape[0] - TILE * 11], 5, color, -1)
+        cv2.circle(img, [TILE + 10 * i, img.shape[0] - TILE * 11], 5, colors[i], -1)
 
     return centroid[:3]
 

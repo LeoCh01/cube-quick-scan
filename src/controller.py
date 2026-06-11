@@ -1,8 +1,9 @@
 import cv2
 from enum import Enum
 
+from src.constants import TILE
 from src.cube import Cube
-from src.vision import get_contours, get_avg_color
+from src.vision import get_contours, get_avg_color, add_text
 
 
 COLOR_LABELS = [
@@ -13,6 +14,7 @@ COLOR_LABELS = [
     'WHITE',
     'YELLOW',
 ]
+
 
 class State(Enum):
     IDLE = 1
@@ -28,6 +30,8 @@ class Controller:
         if key == ord('q'):
             return False
 
+        self.draw_ui(img)
+
         match self.state:
             case State.IDLE:
                 if key == ord('c'):
@@ -38,7 +42,6 @@ class Controller:
         return True
 
     def handle_color_calibration(self, key, img):
-        cv2.putText(img, f'Calibrating {COLOR_LABELS[self.color_state]}', (25, 25), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255))
         contours_list = get_contours(img)
         for c in contours_list:
             cv2.drawContours(img, [c[0]], -1, (0, 255, 0), 2)
@@ -52,3 +55,12 @@ class Controller:
             self.color_state = (self.color_state + 1) % 6
         elif key == ord('c'):
             self.state = State.IDLE
+
+    def draw_ui(self, img):  # draw UI elements and instructions on the image
+        if self.state == State.IDLE:
+            add_text(img, '"c" -> Calibrate', (TILE, TILE))
+        elif self.state == State.COLOR_CALIBRATE:
+            # right side text
+            add_text(img, f'Calibrating: ({COLOR_LABELS[self.color_state]})', (img.shape[1] - 150, TILE))
+            add_text(img, '"c" -> Back', (TILE, TILE))
+            add_text(img, '"SPACE" -> Set', (TILE, TILE * 2))
