@@ -1,24 +1,15 @@
 import cv2
 from enum import Enum
 
-from src.constants import TILE
+from src.constants import TILE, COLOR_LABELS
 from src.cube import Cube
 from src.vision import get_contours, get_avg_color, add_text
-
-
-COLOR_LABELS = [
-    'ORANGE',
-    'GREEN',
-    'RED',
-    'BLUE',
-    'WHITE',
-    'YELLOW',
-]
 
 
 class State(Enum):
     IDLE = 1
     COLOR_CALIBRATE = 2
+    SCAN = 3
 
 
 class Controller:
@@ -29,8 +20,6 @@ class Controller:
     def handle(self, key, img):
         if key == ord('q'):
             return False
-
-        self.draw_ui(img)
 
         match self.state:
             case State.IDLE:
@@ -52,15 +41,19 @@ class Controller:
             if col is not None:
                 print(f'Calibrated {COLOR_LABELS[self.color_state]}: {col}')
                 Cube.set_color(COLOR_LABELS[self.color_state][0], col)
+        elif key == 2424832:  # left arrow
+            self.color_state = (6 + self.color_state - 1) % 6
+        elif key == 2555904:  # right arrow
             self.color_state = (self.color_state + 1) % 6
         elif key == ord('c'):
             self.state = State.IDLE
 
-    def draw_ui(self, img):  # draw UI elements and instructions on the image
+    def draw_ui(self, img):
         if self.state == State.IDLE:
             add_text(img, '"c" -> Calibrate', (TILE, TILE))
         elif self.state == State.COLOR_CALIBRATE:
-            # right side text
             add_text(img, f'Calibrating: ({COLOR_LABELS[self.color_state]})', (img.shape[1] - 150, TILE))
             add_text(img, '"c" -> Back', (TILE, TILE))
             add_text(img, '"SPACE" -> Set', (TILE, TILE * 2))
+            add_text(img, 'LEFT/RIGHT -> Switch color', (TILE, TILE * 3))
+

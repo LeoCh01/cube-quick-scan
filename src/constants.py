@@ -7,6 +7,24 @@ FACE_KEY: dict[str, str] = {
     'Y': 'D',
 }
 
+FACE_LIST: list[list[str]] = [
+    ['O', 'L'],
+    ['G', 'F'],
+    ['R', 'R'],
+    ['B', 'B'],
+    ['W', 'U'],
+    ['Y', 'D'],
+]
+
+COLOR_LABELS: list[str] = [
+    'ORANGE',
+    'GREEN',
+    'RED',
+    'BLUE',
+    'WHITE',
+    'YELLOW',
+]
+
 NEIGHBORS: dict[str, dict[str, str]] = {
     'G': {'U': 'W', 'D': 'Y', 'L': 'O', 'R': 'R'},
     'R': {'U': 'W', 'D': 'Y', 'L': 'G', 'R': 'B'},
@@ -17,3 +35,5 @@ NEIGHBORS: dict[str, dict[str, str]] = {
 }
 
 TILE = 15
+COLOR_DEVIATION = 10
+COLOR_SELECT_COUNT = 4

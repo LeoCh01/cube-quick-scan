@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from src.constants import TILE
+from src.constants import TILE, COLOR_DEVIATION, COLOR_SELECT_COUNT
 from src.cube import Cube
 
 
@@ -59,13 +59,13 @@ def get_avg_color(img, data):
         mean_color = roi.mean(axis=(0, 1))
         colors.append(mean_color)
 
-    if len(colors) < 3:
+    if len(colors) < COLOR_SELECT_COUNT:
         return None
 
-    centroid, _ = nearest_n_center(colors, 3)
-    keep = [i for i, c in enumerate(colors) if np.linalg.norm(c - centroid) < 20]
+    centroid, _ = nearest_n_center(colors, COLOR_SELECT_COUNT)
+    keep = [i for i, c in enumerate(colors) if np.linalg.norm(c - centroid) < COLOR_DEVIATION]
 
-    add_text(img, f'{len(colors)}', (TILE, img.shape[0] - TILE * 12))
+    add_text(img, f'{len(keep)}', (TILE, img.shape[0] - TILE * 12))
 
     for i in keep:
         cv2.circle(img, [TILE + 10 * i, img.shape[0] - TILE * 11], 5, colors[i], -1)
@@ -103,7 +103,7 @@ def get_contours(img):
     return contours_list
 
 
-def draw_cube(cube, img):
+def draw_cube(cube, img, highlight_face=None):
     face_pos = {
         'L': (1, 0),
         'F': (1, 1),
@@ -135,3 +135,10 @@ def draw_cube(cube, img):
 
                 cv2.rectangle(img, (x1, y1), (x2, y2), color, -1)
                 cv2.rectangle(img, (x1, y1), (x2, y2), (40, 40, 40), 1)
+
+    if highlight_face:
+        hfp = face_pos.get(highlight_face)
+        face_row, face_col = hfp
+        face_x = face_col * 3 * TILE + TILE
+        face_y = img.shape[0] - 10 * TILE + face_row * 3 * TILE
+        cv2.rectangle(img, (face_x, face_y), (face_x + 3 * TILE, face_y + 3 * TILE), (255, 255, 255), 2)
