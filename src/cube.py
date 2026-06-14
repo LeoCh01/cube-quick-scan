@@ -2,16 +2,9 @@ import json
 import numpy as np
 from pathlib import Path
 
-from src.constants import FACE_KEY
+from src.constants import FACE_KEY, VALID_CUBIES, CUBIES
 
-_COLORS_PATH = Path(__file__).resolve().parent.parent / 'config' / 'colors.json'
-
-
-def _cubie_mask(colors: str) -> int:
-    mask = 0
-    for c in colors:
-        mask |= 1 << (ord(c) - ord('A'))
-    return mask
+_COLORS_PATH = Path('config/colors.json')
 
 
 def _load_colors() -> dict[str, tuple]:
@@ -27,35 +20,11 @@ def _save_colors():
         json.dump(data, f, indent=4)
 
 
-VALID_CUBIES: set[int] = {
-    _cubie_mask(c) for c in [
-        'WGO', 'WGR', 'WBO', 'WBR', 'YGO', 'YGR', 'YBO', 'YBR',
-        'WG', 'WB', 'WO', 'WR', 'YG', 'YB', 'YO', 'YR', 'GO', 'GR', 'BO', 'BR'
-    ]
-}
-
-CUBIES: list[list[tuple[str, int, int]]] = [
-    [('U', 2, 0), ('F', 0, 0), ('L', 0, 2)],
-    [('U', 2, 2), ('F', 0, 2), ('R', 0, 0)],
-    [('U', 0, 0), ('B', 0, 2), ('L', 0, 0)],
-    [('U', 0, 2), ('B', 0, 0), ('R', 0, 2)],
-    [('D', 0, 0), ('F', 2, 0), ('L', 2, 2)],
-    [('D', 0, 2), ('F', 2, 2), ('R', 2, 0)],
-    [('D', 2, 0), ('B', 2, 2), ('L', 2, 0)],
-    [('D', 2, 2), ('B', 2, 0), ('R', 2, 2)],
-    [('U', 2, 1), ('F', 0, 1)],
-    [('U', 0, 1), ('B', 0, 1)],
-    [('U', 1, 0), ('L', 0, 1)],
-    [('U', 1, 2), ('R', 0, 1)],
-    [('D', 0, 1), ('F', 2, 1)],
-    [('D', 2, 1), ('B', 2, 1)],
-    [('D', 1, 0), ('L', 2, 1)],
-    [('D', 1, 2), ('R', 2, 1)],
-    [('F', 1, 0), ('L', 1, 2)],
-    [('F', 1, 2), ('R', 1, 0)],
-    [('B', 1, 2), ('L', 1, 0)],
-    [('B', 1, 0), ('R', 1, 2)],
-]
+def _cubie_mask(colors: str) -> int:
+    mask = 0
+    for c in colors:
+        mask |= 1 << (ord(c) - ord('A'))
+    return mask
 
 
 class Cube:

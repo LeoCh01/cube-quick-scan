@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from src.constants import TILE, COLOR_DEVIATION, COLOR_SELECT_COUNT
+from src.constants import TILE, COLOR_DEVIATION, COLOR_SELECT_COUNT, DEBUG
 from src.cube import Cube
 
 
@@ -73,7 +73,7 @@ def get_avg_color(img, data):
     return centroid[:3]
 
 
-def get_contours(img):
+def get_contours(img, config):
     kernel_sharpen = np.array([
         [0, -1, 0],
         [-1, 6, -1],
@@ -83,9 +83,13 @@ def get_contours(img):
 
     sat = saturate_image(img)
     gray = cv2.cvtColor(sat, cv2.COLOR_BGR2GRAY)
-    sharp = cv2.filter2D(src=gray, ddepth=-1, kernel=kernel_sharpen)
-    canny = cv2.Canny(sharp, 150, 80, apertureSize=3)
-    dilated = cv2.dilate(canny, kernel_dilate, iterations=3)
+    # sharp = cv2.filter2D(src=gray, ddepth=-1, kernel=kernel_sharpen)
+    blur = cv2.GaussianBlur(gray, (3, 3), 3)
+    canny = cv2.Canny(blur, config['canny_t1'], config['canny_t2'], apertureSize=3)
+    dilated = cv2.dilate(canny, kernel_dilate, iterations=config['dilate_iter'])
+
+    if DEBUG:
+        cv2.imshow('dilated', dilated)
 
     contours, _ = cv2.findContours(dilated, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
     contours_list = []
