@@ -2,16 +2,16 @@ import json
 import numpy as np
 from pathlib import Path
 
-from src.constants import FACE_KEY, VALID_CUBIES, CUBIES
+from src.constants import FACE_KEY, VALID_CUBIES, CUBIES, COLOR_DEVIATION
 
-_COLORS_PATH = Path('config/colors.json')
+_ROOT_DIR = Path(__file__).resolve().parent.parent
+_COLORS_PATH = _ROOT_DIR / 'config' / 'colors.json'
 
 
 def _load_colors() -> dict[str, tuple]:
     with open(_COLORS_PATH) as f:
         data = json.load(f)
-    colors = {k: tuple(v) for k, v in data['colors'].items()}
-    return colors
+    return {k: tuple(v) for k, v in data['colors'].items()}
 
 
 def _save_colors():
@@ -20,15 +20,7 @@ def _save_colors():
         json.dump(data, f, indent=4)
 
 
-def _cubie_mask(colors: str) -> int:
-    mask = 0
-    for c in colors:
-        mask |= 1 << (ord(c) - ord('A'))
-    return mask
-
-
 class Cube:
-    color_approx_dist = 50
     colors = _load_colors()
 
     def __init__(self):
@@ -50,7 +42,7 @@ class Cube:
             if dist < min_dist:
                 min_dist = dist
                 closest_label = label
-        return closest_label if min_dist < Cube.color_approx_dist else '.'
+        return closest_label if min_dist < COLOR_DEVIATION else '.'
 
     def set_new_cube(self) -> None:
         self.cube = {
@@ -65,7 +57,18 @@ class Cube:
 
     def clear_cube(self) -> None:
         self.cube = {f: [['.'] * 3 for _ in range(3)] for f in ['L', 'F', 'R', 'B', 'U', 'D']}
+        centers = {'L': 'O', 'F': 'G', 'R': 'R', 'B': 'B', 'U': 'W', 'D': 'Y'}
+        for face, color in centers.items():
+            self.cube[face][1][1] = color
         self._candidates = {}
+
+    def scanned_faces(self) -> int:
+        return len(self._candidates)
+
+    def is_complete(self) -> bool:
+        return self.scanned_faces() == 6 and all(
+            Cube._count_known(candidates[0]) == 9 for candidates in self._candidates.values()
+        )
 
     @staticmethod
     def _rotate_90cw(grid: list) -> list:
@@ -109,14 +112,28 @@ class Cube:
 
         return False
 
+    @staticmethod
+    def _count_known(grid: list[list[str]]) -> int:
+        return sum(c != '.' for row in grid for c in row)
+
     def add_face(self, face: str) -> bool:
         face_key = FACE_KEY[face[4]]
-        if face_key in self._candidates:
-            return False
+        grid = [[face[i * 3 + j] for j in range(3)] for i in range(3)]
+
+        existing = self._candidates.get(face_key)
+        if existing is not None:
+            existing_grid = existing[0]
+            if Cube._count_known(existing_grid) == 9:
+                return False
+            if Cube._count_known(grid) < Cube._count_known(existing_grid):
+                return False
 
         prev_cube = {fk: [row[:] for row in grid] for fk, grid in self.cube.items()}
+        prev_candidates = {
+            fk: [[row[:] for row in candidate] for candidate in candidates]
+            for fk, candidates in self._candidates.items()
+        }
 
-        grid = [[face[i * 3 + j] for j in range(3)] for i in range(3)]
         self._candidates[face_key] = [grid]
         for _ in range(3):
             self._candidates[face_key].append(Cube._rotate_90cw(self._candidates[face_key][-1]))
@@ -125,7 +142,7 @@ class Cube:
             return True
 
         # face failed, restore previous state
-        del self._candidates[face_key]
+        self._candidates = prev_candidates
         self.cube = prev_cube
         return False
 
@@ -153,7 +170,7 @@ if __name__ == "__main__":
     cube = Cube()
     cube.clear_cube()
 
-    cube.add_face("YYYYYYYYY")
+    cube.add_face("YYYYYY...")
     cube.add_face("OROOOOOOO")
     cube.add_face("RRBRRORRG")
     cube.add_face("RBBBBRRBB")
