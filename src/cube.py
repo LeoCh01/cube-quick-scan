@@ -57,9 +57,9 @@ class Cube:
 
     def clear_cube(self) -> None:
         self.cube = {f: [['.'] * 3 for _ in range(3)] for f in ['L', 'F', 'R', 'B', 'U', 'D']}
-        centers = {'L': 'O', 'F': 'G', 'R': 'R', 'B': 'B', 'U': 'W', 'D': 'Y'}
-        for face, color in centers.items():
-            self.cube[face][1][1] = color
+        # centers = {'L': 'O', 'F': 'G', 'R': 'R', 'B': 'B', 'U': 'W', 'D': 'Y'}
+        # for face, color in centers.items():
+        #     self.cube[face][1][1] = color
         self._candidates = {}
 
     def scanned_faces(self) -> int:

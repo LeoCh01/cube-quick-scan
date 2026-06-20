@@ -1,9 +1,9 @@
 import cv2
 from enum import Enum
 
-from src.constants import TILE, COLOR_LABELS
+from src.constants import TILE, COLOR_LABELS, FACE_LIST
 from src.cube import Cube
-from src.vision import get_contours, get_avg_color, find_face_contours, sample_face_from_contours, add_text
+from src.vision import get_contours, get_avg_color, find_face_contours, sample_face_from_contours, add_text, draw_cube
 
 
 class State(Enum):
@@ -97,6 +97,9 @@ class Controller:
             print('Cube scan complete')
 
     def draw_ui(self, img, cube: Cube):
+        highlight_face = FACE_LIST[self.color_state][1] if self.state == State.COLOR_CALIBRATE else None
+        draw_cube(cube, img, highlight_face)
+
         add_text(img, 'Press "q" to quit', (img.shape[1] - 120, img.shape[0] - TILE))
 
         if self.state == State.IDLE:
