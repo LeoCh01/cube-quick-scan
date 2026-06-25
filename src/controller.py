@@ -1,7 +1,7 @@
 import cv2
 from enum import Enum
 
-from src.constants import TILE, COLOR_LABELS, FACE_LIST
+from src.constants import TILE, FACES, FACE_LABELS
 from src.cube import Cube
 from src.vision import get_contours, get_avg_color, find_face_contours, sample_face_from_contours, add_text, draw_cube
 
@@ -48,8 +48,8 @@ class Controller:
 
         if key == ord(' '):
             if col is not None:
-                print(f'Calibrated {COLOR_LABELS[self.color_state]}: {col}')
-                Cube.set_color(COLOR_LABELS[self.color_state][0], col)
+                print(f'Calibrated {FACE_LABELS[self.color_state]}: {col}')
+                Cube.set_color(FACES[self.color_state], col)
         elif key == 2424832:  # up arrow
             self.color_state = (6 + self.color_state - 1) % 6
         elif key == 2555904:  # down arrow
@@ -97,7 +97,7 @@ class Controller:
             print('Cube scan complete')
 
     def draw_ui(self, img, cube: Cube):
-        highlight_face = FACE_LIST[self.color_state][1] if self.state == State.COLOR_CALIBRATE else None
+        highlight_face = FACES[self.color_state] if self.state == State.COLOR_CALIBRATE else None
         draw_cube(cube, img, highlight_face)
 
         add_text(img, 'Press "q" to quit', (img.shape[1] - 120, img.shape[0] - TILE))
@@ -106,7 +106,7 @@ class Controller:
             add_text(img, '"c" -> Calibrate color', (TILE, TILE))
             add_text(img, '"s" -> Scan cube faces', (TILE, TILE * 2))
         elif self.state == State.COLOR_CALIBRATE:
-            add_text(img, f'Calibrating: ({COLOR_LABELS[self.color_state]})', (img.shape[1] - 150, TILE))
+            add_text(img, f'Calibrating: ({FACE_LABELS[self.color_state]})', (img.shape[1] - 150, TILE))
             add_text(img, '"ESC" -> Back', (TILE, TILE))
             add_text(img, '"SPACE" -> Set', (TILE, TILE * 2))
             add_text(img, 'LEFT/RIGHT -> Switch color', (TILE, TILE * 3))

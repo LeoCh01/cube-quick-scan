@@ -2,7 +2,7 @@ import json
 import numpy as np
 from pathlib import Path
 
-from src.constants import FACE_KEY, VALID_CUBIES, CUBIES, COLOR_DEVIATION
+from src.constants import VALID_CUBIES, CUBIES, COLOR_DEVIATION, FACE_KEY, FACE_KEY2
 
 _ROOT_DIR = Path(__file__).resolve().parent.parent
 _COLORS_PATH = _ROOT_DIR / 'config' / 'colors.json'
@@ -25,6 +25,7 @@ class Cube:
 
     def __init__(self):
         self.cube: dict[str, list[list[str]]] | None = None
+        self.cube2: list[int] = []  # TODO
         self._candidates: dict[str, list[list[list[str]]]] = {}
         self.set_new_cube()
 
@@ -45,21 +46,11 @@ class Cube:
         return closest_label if min_dist < COLOR_DEVIATION else '.'
 
     def set_new_cube(self) -> None:
-        self.cube = {
-            'L': [['O'] * 3 for _ in range(3)],
-            'F': [['G'] * 3 for _ in range(3)],
-            'R': [['R'] * 3 for _ in range(3)],
-            'B': [['B'] * 3 for _ in range(3)],
-            'U': [['W'] * 3 for _ in range(3)],
-            'D': [['Y'] * 3 for _ in range(3)],
-        }
+        self.cube = {f: [[f] * 3 for _ in range(3)] for f in ['L', 'F', 'R', 'B', 'U', 'D']}
         self._candidates = {}
 
     def clear_cube(self) -> None:
         self.cube = {f: [['.'] * 3 for _ in range(3)] for f in ['L', 'F', 'R', 'B', 'U', 'D']}
-        # centers = {'L': 'O', 'F': 'G', 'R': 'R', 'B': 'B', 'U': 'W', 'D': 'Y'}
-        # for face, color in centers.items():
-        #     self.cube[face][1][1] = color
         self._candidates = {}
 
     def scanned_faces(self) -> int:
@@ -89,7 +80,7 @@ class Cube:
                 seen.add(mask)
         return True
 
-    def _solve_candidates(self) -> bool:  # find working cube configuration
+    def _try_orientation(self) -> bool:  # find working cube configuration
         face_keys = list(self._candidates.keys())
 
         for fk in face_keys:
@@ -112,12 +103,22 @@ class Cube:
 
         return False
 
+    def _try_construct(self) -> bool:
+        """
+        try to construct the cube by filling in the unknown stickers based on the known ones.
+        look for partial cubies and fill in the missing stickers. repeat until no more progress can be made.
+        :return:
+        """
+        pass
+
     @staticmethod
     def _count_known(grid: list[list[str]]) -> int:
         return sum(c != '.' for row in grid for c in row)
 
-    def add_face(self, face: str) -> bool:
-        face_key = FACE_KEY[face[4]]
+    def add_face(self, face: str, is_color: bool = True) -> bool:
+        if is_color:
+            face = ''.join(FACE_KEY.get(c, c) for c in face)
+        face_key = face[4]
         grid = [[face[i * 3 + j] for j in range(3)] for i in range(3)]
 
         existing = self._candidates.get(face_key)
@@ -138,7 +139,9 @@ class Cube:
         for _ in range(3):
             self._candidates[face_key].append(Cube._rotate_90cw(self._candidates[face_key][-1]))
 
-        if self._solve_candidates():
+        if self._try_orientation():
+            self._try_construct()
+
             return True
 
         # face failed, restore previous state
@@ -152,16 +155,16 @@ class Cube:
 
         res = []
         for row in range(3):
-            res.append(' ' * 6 + ' '.join(self.cube['U'][row]))
+            res.append(' ' * 6 + ' '.join(FACE_KEY2[x] for x in self.cube['U'][row]))
         for row in range(3):
             res.append(
-                ' '.join(self.cube['L'][row]) + ' ' +
-                ' '.join(self.cube['F'][row]) + ' ' +
-                ' '.join(self.cube['R'][row]) + ' ' +
-                ' '.join(self.cube['B'][row])
+                ' '.join(FACE_KEY2[x] for x in self.cube['L'][row]) + ' ' +
+                ' '.join(FACE_KEY2[x] for x in self.cube['F'][row]) + ' ' +
+                ' '.join(FACE_KEY2[x] for x in self.cube['R'][row]) + ' ' +
+                ' '.join(FACE_KEY2[x] for x in self.cube['B'][row])
             )
         for row in range(3):
-            res.append(' ' * 6 + ' '.join(self.cube['D'][row]))
+            res.append(' ' * 6 + ' '.join(FACE_KEY2[x] for x in self.cube['D'][row]))
 
         return '\n'.join(res)
 
@@ -170,10 +173,10 @@ if __name__ == "__main__":
     cube = Cube()
     cube.clear_cube()
 
-    cube.add_face("YYYYYY...")
-    cube.add_face("OROOOOOOO")
-    cube.add_face("RRBRRORRG")
-    cube.add_face("RBBBBRRBB")
+    cube.add_face("YYYYYYYYY")
+    cube.add_face("OOOOOOOOO")
+    cube.add_face("GGGGGGGGG")
+    cube.add_face("RRRRRRRRR")
+    cube.add_face("BBBBBBBBB")
     cube.add_face("WWWWWWWWW")
-    cube.add_face("GGGGGGGGR")
     print(cube)

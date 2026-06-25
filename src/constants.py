@@ -6,40 +6,20 @@ CANNY_T1 = 20
 CANNY_T2 = 50
 DILATE_ITER = 3
 
-FACE_KEY: dict[str, str] = {
-    'O': 'L',
-    'G': 'F',
-    'R': 'R',
-    'B': 'B',
-    'W': 'U',
-    'Y': 'D',
-}
+FACES: list[str] = ['L', 'F', 'R', 'B', 'U', 'D']
 
-FACE_LIST: list[list[str]] = [
-    ['O', 'L'],
-    ['G', 'F'],
-    ['R', 'R'],
-    ['B', 'B'],
-    ['W', 'U'],
-    ['Y', 'D'],
-]
+FACE_KEY: dict[str, str] = {'O': 'L', 'G': 'F', 'R': 'R', 'B': 'B', 'W': 'U', 'Y': 'D'}
+FACE_KEY2: dict[str, str] = {v: k for k, v in FACE_KEY.items()}
 
-COLOR_LABELS: list[str] = [
-    'ORANGE',
-    'GREEN',
-    'RED',
-    'BLUE',
-    'WHITE',
-    'YELLOW',
-]
+FACE_LABELS: list[str] = ['ORANGE', 'GREEN', 'RED', 'BLUE', 'WHITE', 'YELLOW']
 
 NEIGHBORS: dict[str, dict[str, str]] = {
-    'G': {'U': 'W', 'D': 'Y', 'L': 'O', 'R': 'R'},
-    'R': {'U': 'W', 'D': 'Y', 'L': 'G', 'R': 'B'},
-    'B': {'U': 'W', 'D': 'Y', 'L': 'R', 'R': 'O'},
-    'O': {'U': 'W', 'D': 'Y', 'L': 'B', 'R': 'G'},
-    'W': {'U': 'B', 'D': 'G', 'L': 'O', 'R': 'R'},
-    'Y': {'U': 'G', 'D': 'B', 'L': 'O', 'R': 'R'},
+    'F': {'U': 'U', 'D': 'D', 'L': 'L', 'R': 'R'},
+    'R': {'U': 'U', 'D': 'D', 'L': 'F', 'R': 'B'},
+    'B': {'U': 'U', 'D': 'D', 'L': 'R', 'R': 'L'},
+    'L': {'U': 'U', 'D': 'D', 'L': 'B', 'R': 'F'},
+    'U': {'U': 'B', 'D': 'F', 'L': 'L', 'R': 'R'},
+    'D': {'U': 'F', 'D': 'B', 'L': 'L', 'R': 'R'},
 }
 
 # cubie bitmask (1 << (ord(c) - ord('A')))
