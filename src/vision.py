@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from src.constants import TILE, COLOR_DEVIATION, COLOR_SELECT_COUNT, DEBUG, CANNY_T1, CANNY_T2, DILATE_ITER
+from src.constants import TILE, COLOR_DEVIATION, COLOR_SELECT_COUNT, DEBUG, CANNY_T1, CANNY_T2, DILATE_ITER, FACE_KEY2, FACE_POS
 from src.cube import Cube
 
 
@@ -262,17 +262,8 @@ def get_contours(img):
 
 
 def draw_cube(cube, img, highlight_face=None):
-    face_pos = {
-        'L': (1, 0),
-        'F': (1, 1),
-        'R': (1, 2),
-        'B': (1, 3),
-        'U': (0, 1),
-        'D': (2, 1),
-    }
-
     for face, grid in cube.cube.items():
-        face_row, face_col = face_pos[face]
+        face_row, face_col = FACE_POS[face]
 
         face_x = face_col * 3 * TILE + TILE
         face_y = img.shape[0] - 10 * TILE + face_row * 3 * TILE
@@ -294,8 +285,31 @@ def draw_cube(cube, img, highlight_face=None):
         cv2.rectangle(img, (face_x, face_y), (face_x + 3 * TILE, face_y + 3 * TILE), (80, 80, 80), 2)
 
     if highlight_face:
-        hfp = face_pos.get(highlight_face)
-        face_row, face_col = hfp
+        face_row, face_col = FACE_POS[highlight_face]
         face_x = face_col * 3 * TILE + TILE
         face_y = img.shape[0] - 10 * TILE + face_row * 3 * TILE
         cv2.rectangle(img, (face_x, face_y), (face_x + 3 * TILE, face_y + 3 * TILE), (255, 255, 255), 2)
+
+
+def draw_big_face(cube, face, img):
+    h, w = img.shape[:2]
+    grid = cube.cube[face]
+    x_offset = w - 5 * TILE * 2
+    y_offset = h // 2 - 3 * TILE * 2 // 2
+
+    for i in range(3):
+        for j in range(3):
+            c = grid[i][j]
+            x1 = x_offset + j * TILE * 2
+            y1 = y_offset + i * TILE * 2
+            x2 = x1 + TILE * 2
+            y2 = y1 + TILE * 2
+
+            if c != '.':
+                color = Cube.colors.get(c, (0, 0, 0))
+                cv2.rectangle(img, (x1, y1), (x2, y2), color, -1)
+            cv2.rectangle(img, (x1, y1), (x2, y2), (40, 40, 40), 1)
+
+    cv2.rectangle(img, (x_offset, y_offset), (x_offset + 3 * TILE * 2, y_offset + 3 * TILE * 2), (255, 255, 255), 2)
+    label = FACE_KEY2.get(face, face)
+    add_text(img, f'{label} ({face})', (x_offset, y_offset - TILE))

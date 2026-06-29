@@ -8,6 +8,9 @@ if __name__ == '__main__':
     controller = Controller()
     cube = Cube()
 
+    cv2.namedWindow('output')
+    cv2.setMouseCallback('output', controller.mouse_callback)
+
     while True:
         ret, frame = video.read()
         if not ret:
@@ -20,7 +23,7 @@ if __name__ == '__main__':
             break
 
         controller.draw_ui(frame, cube)
-        cv2.imshow('output2', frame)
+        cv2.imshow('output', frame)
 
     video.release()
     cv2.destroyAllWindows()

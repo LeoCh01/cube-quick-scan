@@ -25,7 +25,6 @@ class Cube:
 
     def __init__(self):
         self.cube: dict[str, list[list[str]]] | None = None
-        self.cube2: list[int] = []  # TODO
         self._candidates: dict[str, list[list[list[str]]]] = {}
         self.set_new_cube()
 
@@ -103,14 +102,6 @@ class Cube:
 
         return False
 
-    def _try_construct(self) -> bool:
-        """
-        try to construct the cube by filling in the unknown stickers based on the known ones.
-        look for partial cubies and fill in the missing stickers. repeat until no more progress can be made.
-        :return:
-        """
-        pass
-
     @staticmethod
     def _count_known(grid: list[list[str]]) -> int:
         return sum(c != '.' for row in grid for c in row)
@@ -140,8 +131,6 @@ class Cube:
             self._candidates[face_key].append(Cube._rotate_90cw(self._candidates[face_key][-1]))
 
         if self._try_orientation():
-            self._try_construct()
-
             return True
 
         # face failed, restore previous state
@@ -155,16 +144,16 @@ class Cube:
 
         res = []
         for row in range(3):
-            res.append(' ' * 6 + ' '.join(FACE_KEY2[x] for x in self.cube['U'][row]))
+            res.append(' ' * 6 + ' '.join(FACE_KEY2.get(x, x) for x in self.cube['U'][row]))
         for row in range(3):
             res.append(
-                ' '.join(FACE_KEY2[x] for x in self.cube['L'][row]) + ' ' +
-                ' '.join(FACE_KEY2[x] for x in self.cube['F'][row]) + ' ' +
-                ' '.join(FACE_KEY2[x] for x in self.cube['R'][row]) + ' ' +
-                ' '.join(FACE_KEY2[x] for x in self.cube['B'][row])
+                ' '.join(FACE_KEY2.get(x, x) for x in self.cube['L'][row]) + ' ' +
+                ' '.join(FACE_KEY2.get(x, x) for x in self.cube['F'][row]) + ' ' +
+                ' '.join(FACE_KEY2.get(x, x) for x in self.cube['R'][row]) + ' ' +
+                ' '.join(FACE_KEY2.get(x, x) for x in self.cube['B'][row])
             )
         for row in range(3):
-            res.append(' ' * 6 + ' '.join(FACE_KEY2[x] for x in self.cube['D'][row]))
+            res.append(' ' * 6 + ' '.join(FACE_KEY2.get(x, x) for x in self.cube['D'][row]))
 
         return '\n'.join(res)
 

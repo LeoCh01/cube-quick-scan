@@ -6,21 +6,23 @@ CANNY_T1 = 20
 CANNY_T2 = 50
 DILATE_ITER = 3
 
-FACES: list[str] = ['L', 'F', 'R', 'B', 'U', 'D']
+KEY_ESC = 27
+KEY_UP = 2424832
+KEY_DOWN = 2555904
 
+FACES: list[str] = ['L', 'F', 'R', 'B', 'U', 'D']
 FACE_KEY: dict[str, str] = {'O': 'L', 'G': 'F', 'R': 'R', 'B': 'B', 'W': 'U', 'Y': 'D'}
 FACE_KEY2: dict[str, str] = {v: k for k, v in FACE_KEY.items()}
 
 FACE_LABELS: list[str] = ['ORANGE', 'GREEN', 'RED', 'BLUE', 'WHITE', 'YELLOW']
 
-NEIGHBORS: dict[str, dict[str, str]] = {
-    'F': {'U': 'U', 'D': 'D', 'L': 'L', 'R': 'R'},
-    'R': {'U': 'U', 'D': 'D', 'L': 'F', 'R': 'B'},
-    'B': {'U': 'U', 'D': 'D', 'L': 'R', 'R': 'L'},
-    'L': {'U': 'U', 'D': 'D', 'L': 'B', 'R': 'F'},
-    'U': {'U': 'B', 'D': 'F', 'L': 'L', 'R': 'R'},
-    'D': {'U': 'F', 'D': 'B', 'L': 'L', 'R': 'R'},
+FACE_POS: dict[str, tuple[int, int]] = {
+    'L': (1, 0), 'F': (1, 1), 'R': (1, 2), 'B': (1, 3),
+    'U': (0, 1), 'D': (2, 1),
 }
+
+STICKER_CYCLE: list[str] = ['.', 'L', 'F', 'R', 'B', 'U', 'D']
+
 
 # cubie bitmask (1 << (ord(c) - ord('A')))
 VALID_CUBIES: set[int] = {4210688, 4325376, 4210690, 4325378, 16793602, 16908290, 4194306, 16777218, 16908288, 16386, 16793600, 131074, 4210752, 16793664, 4325440, 16908352, 4194368, 16777280, 16448, 131136}
