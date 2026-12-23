@@ -1,6 +1,6 @@
 import numpy as np
 
-from src.constants import CUBIE_MOVES
+from src.constants import CUBIE_MOVES, Cubie
 
 
 _MOVE_NAMES = tuple(CUBIE_MOVES)
@@ -108,10 +108,10 @@ def _encode_slice_pos(ep) -> int:
     return _SLICE_POS_INDEX[mask]
 
 
-def _encode_phase2(cubie) -> tuple[int, int, int]:
-    cp = _perm_to_rank(cubie['cp'])
-    ud_ep = _perm_to_rank(cubie['ep'][:8])
-    slice_ep = _perm_to_rank([edge - 8 for edge in cubie['ep'][8:]])
+def _encode_phase2(cubie: Cubie) -> tuple[int, int, int]:
+    cp = _perm_to_rank(cubie.cp)
+    ud_ep = _perm_to_rank(cubie.ep[:8])
+    slice_ep = _perm_to_rank([edge - 8 for edge in cubie.ep[8:]])
     return cp, ud_ep, slice_ep
 
 
@@ -121,8 +121,8 @@ def _build_coordinate_moves():
         co = _decode_co(index)
         row = []
         for move in _MOVES:
-            mcp = move['cp']
-            mco = move['co']
+            mcp = move.cp
+            mco = move.co
             new_co = [(co[mcp[i]] + mco[i]) % 3 for i in range(8)]
             row.append(_encode_co(new_co))
         co_moves.append(tuple(row))
@@ -132,8 +132,8 @@ def _build_coordinate_moves():
         eo = _decode_eo(index)
         row = []
         for move in _MOVES:
-            mep = move['ep']
-            meo = move['eo']
+            mep = move.ep
+            meo = move.eo
             new_eo = [(eo[mep[i]] + meo[i]) % 2 for i in range(12)]
             row.append(_encode_eo(new_eo))
         eo_moves.append(tuple(row))
@@ -143,7 +143,7 @@ def _build_coordinate_moves():
     for mask in _SLICE_POS_MASKS:
         row = []
         for move in _MOVES:
-            mep = move['ep']
+            mep = move.ep
             new_mask = 0
             for i in all_positions:
                 if mask & (1 << mep[i]):
@@ -170,8 +170,8 @@ def _build_coordinate_moves():
         table = np.stack(columns, axis=1)
         return [tuple(row) for row in table.tolist()]
 
-    cp_moves = phase2_perm_moves(lambda move: move['cp'])
-    ud_ep_moves = phase2_perm_moves(lambda move: move['ep'][:8])
+    cp_moves = phase2_perm_moves(lambda move: move.cp)
+    ud_ep_moves = phase2_perm_moves(lambda move: move.ep[:8])
 
     perms4 = np.array(
         [_rank_to_perm(index, 4) for index in range(24)],
@@ -183,7 +183,7 @@ def _build_coordinate_moves():
     sorted4_codes = perm4_codes[sorted4]
     columns = []
     for move in _PHASE2_MOVES:
-        slice_sources = [index - 8 for index in move['ep'][8:]]
+        slice_sources = [index - 8 for index in move.ep[8:]]
         moved = perms4[:, slice_sources]
         moved_codes = np.sum(moved << shifts4, axis=1)
         positions = np.searchsorted(sorted4_codes, moved_codes)
@@ -268,21 +268,16 @@ def _get_tables() -> _Tables:
     return _TABLES
 
 
-def _apply_phase1_path(cubie, path) -> dict[str, list[int]]:
-    cp = list(cubie['cp'])
-    ep = list(cubie['ep'])
+def _apply_phase1_path(cubie: Cubie, path) -> Cubie:
+    cp = list(cubie.cp)
+    ep = list(cubie.ep)
     for move_index in path:
         move = _MOVES[move_index]
-        mcp = move['cp']
-        mep = move['ep']
+        mcp = move.cp
+        mep = move.ep
         cp = [cp[mcp[i]] for i in range(8)]
         ep = [ep[mep[i]] for i in range(12)]
-    return {
-        'cp': cp,
-        'co': [0] * 8,
-        'ep': ep,
-        'eo': [0] * 12,
-    }
+    return Cubie(tuple(cp), (0,) * 8, tuple(ep), (0,) * 12)
 
 
 def _search_phase2(cp: int, ud_ep: int, slice_ep: int, max_depth: int,
@@ -379,22 +374,22 @@ def _format_solution(move_indices: list[int]) -> str:
     return ' '.join(tokens)
 
 
-def solve(cubie: dict[str, list[int]], max_depth: int = 30) -> str:
-    """Return a solution move string for a Cube.cubie-style state dict.
+def solve(cubie: Cubie, max_depth: int = 30) -> str:
+    """Return a solution move string for a Cubie state.
 
     The first call builds the transition and pruning tables, which takes a
     moment; later calls reuse them.
     """
-    if len(cubie.get('cp', ())) != 8 or len(cubie.get('co', ())) != 8:
+    if len(cubie.cp) != 8 or len(cubie.co) != 8:
         raise ValueError('Invalid corner cubie state')
-    if len(cubie.get('ep', ())) != 12 or len(cubie.get('eo', ())) != 12:
+    if len(cubie.ep) != 12 or len(cubie.eo) != 12:
         raise ValueError('Invalid edge cubie state')
 
     tables = _get_tables()
 
-    co = _encode_co(cubie['co'])
-    eo = _encode_eo(cubie['eo'])
-    slice_pos = _encode_slice_pos(cubie['ep'])
+    co = _encode_co(cubie.co)
+    eo = _encode_eo(cubie.eo)
+    slice_pos = _encode_slice_pos(cubie.ep)
 
     co_moves = tables.co_moves
     eo_moves = tables.eo_moves

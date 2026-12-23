@@ -1,9 +1,8 @@
 from functools import cache
 from itertools import combinations, permutations
-from math import factorial
 import numpy as np
 
-from src.constants import CUBIE_MOVES
+from src.constants import CUBIE_MOVES, Cubie
 
 _MOVE_NAMES = tuple(CUBIE_MOVES)
 _MOVES = tuple(CUBIE_MOVES[m] for m in _MOVE_NAMES)
@@ -45,15 +44,17 @@ def _perm_to_rank(perm) -> int:
 
 
 def _build_perm_moves(n: int, get_indices) -> list[tuple[int, ...]]:
+    # 1D bit-packed lookup (O(N log N) once, O(N) per move)
     perms = np.array(list(permutations(range(n))), dtype=np.int32)
-    weights = np.array([factorial(n - 1 - i) for i in range(n)], dtype=np.int32)
-    tri_mask = np.triu(np.ones((n, n), dtype=bool), k=1)
-    cols = []
-    for move in _P2_MOVES:
-        moved = perms[:, get_indices(move)]
-        # Count elements to the right (j > i) smaller than moved[:, i] -> shape (N, n)
-        lehmer = ((moved[:, :, None] > moved[:, None, :]) & tri_mask).sum(axis=2)
-        cols.append(lehmer @ weights)
+    shifts = np.arange(0, 3 * n, 3, dtype=np.int32)
+    codes = perms @ (1 << shifts)
+    order = np.argsort(codes)
+    sorted_codes = codes[order]
+
+    cols = [
+        order[np.searchsorted(sorted_codes, perms[:, get_indices(m)] @ (1 << shifts))]
+        for m in _P2_MOVES
+    ]
     return [tuple(row) for row in np.stack(cols, axis=1).tolist()]
 
 
@@ -70,10 +71,14 @@ def _build_pruning(moves_a, moves_b, size_b: int, start_a: int, start_b: int) ->
     while frontier.size:
         depth += 1
         a, b = np.divmod(frontier, size_b)
-        nxt = (a_np[a] * size_b + b_np[b]).ravel()
-        nxt = np.unique(nxt[dist[nxt] == 255])
-        dist[nxt] = depth
-        frontier = nxt
+        next_frontiers = []
+        for m in range(n_moves):
+            nxt = a_np[a, m] * size_b + b_np[b, m]
+            nxt = nxt[dist[nxt] == 255]
+            if nxt.size:
+                dist[nxt] = depth
+                next_frontiers.append(nxt)
+        frontier = np.concatenate(next_frontiers) if next_frontiers else np.empty(0, dtype=np.int32)
 
     return dist.tobytes()
 
@@ -81,24 +86,24 @@ def _build_pruning(moves_a, moves_b, size_b: int, start_a: int, start_b: int) ->
 @cache
 def _get_tables():
     co_moves = tuple(
-        tuple(_encode_base([(co[m['cp'][i]] + m['co'][i]) % 3 for i in range(8)][:7], 3) for m in _MOVES)
+        tuple(_encode_base([(co[m.cp[i]] + m.co[i]) % 3 for i in range(8)][:7], 3) for m in _MOVES)
         for idx in range(2187) for co in (_decode_base(idx, 8, 3),)
     )
     eo_moves = tuple(
-        tuple(_encode_base([(eo[m['ep'][i]] + m['eo'][i]) % 2 for i in range(12)][:11], 2) for m in _MOVES)
+        tuple(_encode_base([(eo[m.ep[i]] + m.eo[i]) % 2 for i in range(12)][:11], 2) for m in _MOVES)
         for idx in range(2048) for eo in (_decode_base(idx, 12, 2),)
     )
     slice_moves = tuple(
         tuple(
-            _SLICE_INDEX[sum(1 << i for i in range(12) if mask & (1 << m['ep'][i]))]
+            _SLICE_INDEX[sum(1 << i for i in range(12) if mask & (1 << m.ep[i]))]
             for m in _MOVES
         )
         for mask in _SLICE_MASKS
     )
 
-    cp_moves = _build_perm_moves(8, lambda m: m['cp'])
-    ud_moves = _build_perm_moves(8, lambda m: m['ep'][:8])
-    sp_moves = _build_perm_moves(4, lambda m: [x - 8 for x in m['ep'][8:]])
+    cp_moves = _build_perm_moves(8, lambda m: m.cp)
+    ud_moves = _build_perm_moves(8, lambda m: m.ep[:8])
+    sp_moves = _build_perm_moves(4, lambda m: [x - 8 for x in m.ep[8:]])
 
     return (
         co_moves, eo_moves, slice_moves,
@@ -117,25 +122,34 @@ def _ida_star(start_coords, goal_coords, moves_abc, prune_ac, prune_bc, size_c, 
     path = []
 
     def dfs(a: int, b: int, c: int, rem: int, last_face: int) -> bool:
-        h = max(prune_ac[a * size_c + c], prune_bc[b * size_c + c])
-        if h > rem:
-            return False
         if rem == 0:
             return (a, b, c) == goal_coords
 
         ra, rb, rc = ma[a], mb[b], mc[c]
+        next_rem = rem - 1
         for m in range(n_moves):
             face = faces[m]
             if face == last_face or (face < last_face and opposite[face] == last_face):
                 continue
+
+            na, nb, nc = ra[m], rb[m], rc[m]
+            # Lookahead prune BEFORE recursing to avoid ~85% of leaf calls
+            h = prune_ac[na * size_c + nc]
+            h2 = prune_bc[nb * size_c + nc]
+            if (h2 if h2 > h else h) > next_rem:
+                continue
+
             path.append(m)
-            if dfs(ra[m], rb[m], rc[m], rem - 1, face):
+            if dfs(na, nb, nc, next_rem, face):
                 return True
             path.pop()
         return False
 
     a0, b0, c0 = start_coords
-    min_d = max(prune_ac[a0 * size_c + c0], prune_bc[b0 * size_c + c0])
+    h = prune_ac[a0 * size_c + c0]
+    h2 = prune_bc[b0 * size_c + c0]
+    min_d = h2 if h2 > h else h
+
     for depth in range(min_d, max_depth + 1):
         path.clear()
         if dfs(a0, b0, c0, depth, -1):
@@ -162,18 +176,20 @@ def _format_solution(indices: list[int]) -> str:
     return ' '.join(f'{face}{suffix[turns]}' for face, turns in stack)
 
 
-def solve(cubie: dict[str, list[int]], max_depth: int = 30) -> str:
-    if len(cubie.get('cp', ())) != 8 or len(cubie.get('co', ())) != 8:
+def solve(cubie: Cubie, max_depth: int = 30) -> str:
+    if len(cubie.cp) != 8 or len(cubie.co) != 8:
         raise ValueError('Invalid corner cubie state')
-    if len(cubie.get('ep', ())) != 12 or len(cubie.get('eo', ())) != 12:
+    if len(cubie.ep) != 12 or len(cubie.eo) != 12:
         raise ValueError('Invalid edge cubie state')
+
+    cp, co, ep, eo = cubie
 
     co_m, eo_m, sl_m, cp_m, ud_m, sp_m, p_co, p_eo, p_cp, p_ud = _get_tables()
 
     p1_start = (
-        _encode_base(cubie['co'][:7], 3),
-        _encode_base(cubie['eo'][:11], 2),
-        _SLICE_INDEX[sum(1 << i for i, e in enumerate(cubie['ep']) if e >= 8)],
+        _encode_base(co[:7], 3),
+        _encode_base(eo[:11], 2),
+        _SLICE_INDEX[sum(1 << i for i, e in enumerate(ep) if e >= 8)],
     )
     p1_path = _ida_star(
         p1_start, (0, 0, _SLICE_SOLVED),
@@ -183,11 +199,11 @@ def solve(cubie: dict[str, list[int]], max_depth: int = 30) -> str:
     if p1_path is None:
         raise ValueError(f'No phase-1 solution found within {max_depth} moves')
 
-    cp, ep = list(cubie['cp']), list(cubie['ep'])
+    cp, ep = list(cp), list(ep)
     for m in p1_path:
         mv = _MOVES[m]
-        cp = [cp[i] for i in mv['cp']]
-        ep = [ep[i] for i in mv['ep']]
+        cp = [cp[i] for i in mv.cp]
+        ep = [ep[i] for i in mv.ep]
 
     p2_start = (
         _perm_to_rank(cp),
