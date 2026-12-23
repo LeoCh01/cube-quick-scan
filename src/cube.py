@@ -175,11 +175,12 @@ if __name__ == "__main__":
 
     cube.cube_to_cubie()
 
-    cube.apply_moves("R D' R2 D2 F2 L2 F' D2 B L2 B D2 L2 R2 U' R2 F' R U2 B' D2")
+    cube.apply_moves("B' R U B L2 F' U' L U2 D2 R B2 L' D2 R' D2 B2 D2 F' R F'")
     print(cube)
 
     st = time()
     sol = solve(cube.cubie)
     print(f"Solution: {sol}")
+    print(f"Moves count: {len(sol.split())}")
     print(f"Time taken: {time() - st:.6f}s")
 

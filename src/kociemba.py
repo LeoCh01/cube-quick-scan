@@ -238,11 +238,6 @@ def _format_solution(indices: list[int]) -> str:
 
 
 def solve(cubie: Cubie, max_depth: int = 30) -> str:
-    if len(cubie.cp) != 8 or len(cubie.co) != 8:
-        raise ValueError('Invalid corner cubie state')
-    if len(cubie.ep) != 12 or len(cubie.eo) != 12:
-        raise ValueError('Invalid edge cubie state')
-
     cp, co, ep, eo = cubie
 
     co_m, eo_m, sl_m, cp_m, ud_m, sp_m, p_co, p_eo, p_cp, p_ud = _get_tables()
