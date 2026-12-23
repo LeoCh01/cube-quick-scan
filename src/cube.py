@@ -1,8 +1,11 @@
 import json
+from time import time
 import numpy as np
 from pathlib import Path
 
 from src.constants import FACES, COLOR_DEVIATION, CORNER_FACELETS, EDGE_FACELETS, CUBIE_MOVES
+from src.kociemba import solve as solve1
+from src.kociemba2 import solve as solve2
 
 _COLORS_PATH = Path(__file__).resolve().parent.parent / 'config' / 'colors.json'
 
@@ -193,3 +196,13 @@ if __name__ == "__main__":
 
     cube.apply_moves("U R U' L2 D F2 B' R2 D' L F' B2 U2")
     print(cube)
+
+    st = time()
+    sol1 = solve1(cube.cubie)
+    print(f"Solution 1: {sol1}")
+    print(f"Time taken for solve1: {time() - st:.6f} seconds")
+
+    st = time()
+    sol2 = solve2(cube.cubie)
+    print(f"Solution 2: {sol2}")
+    print(f"Time taken for solve2: {time() - st:.6f} seconds")
