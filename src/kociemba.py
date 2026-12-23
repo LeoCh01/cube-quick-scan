@@ -1,5 +1,6 @@
 from functools import cache
 from itertools import combinations, permutations
+from pathlib import Path
 import numpy as np
 
 from src.constants import CUBIE_MOVES, Cubie
@@ -19,6 +20,7 @@ _P2_FACES = tuple(_FACE_ORDER[m[0]] for m in _P2_NAMES)
 _SLICE_MASKS = tuple(sum(1 << i for i in c) for c in combinations(range(12), 4))
 _SLICE_INDEX = {mask: i for i, mask in enumerate(_SLICE_MASKS)}
 _SLICE_SOLVED = _SLICE_INDEX[0b111100000000]
+_TABLES_PATH = Path(__file__).resolve().parent.parent / 'cache' / 'kociemba_tables_v1.npz'
 
 
 def _encode_base(arr, base: int) -> int:
@@ -83,8 +85,7 @@ def _build_pruning(moves_a, moves_b, size_b: int, start_a: int, start_b: int) ->
     return dist.tobytes()
 
 
-@cache
-def _get_tables():
+def _build_tables():
     co_moves = tuple(
         tuple(_encode_base([(co[m.cp[i]] + m.co[i]) % 3 for i in range(8)][:7], 3) for m in _MOVES)
         for idx in range(2187) for co in (_decode_base(idx, 8, 3),)
@@ -113,6 +114,66 @@ def _get_tables():
         _build_pruning(cp_moves, sp_moves, 24, 0, 0),
         _build_pruning(ud_moves, sp_moves, 24, 0, 0),
     )
+
+
+def _save_tables(tables):
+    co_moves, eo_moves, slice_moves, cp_moves, ud_moves, sp_moves, p_co, p_eo, p_cp, p_ud = tables
+    try:
+        _TABLES_PATH.parent.mkdir(parents=True, exist_ok=True)
+        np.savez(
+            _TABLES_PATH,
+            co_moves=np.asarray(co_moves, dtype=np.uint16),
+            eo_moves=np.asarray(eo_moves, dtype=np.uint16),
+            slice_moves=np.asarray(slice_moves, dtype=np.uint16),
+            cp_moves=np.asarray(cp_moves, dtype=np.uint16),
+            ud_moves=np.asarray(ud_moves, dtype=np.uint16),
+            sp_moves=np.asarray(sp_moves, dtype=np.uint8),
+            prune_co_slice=np.frombuffer(p_co, dtype=np.uint8),
+            prune_eo_slice=np.frombuffer(p_eo, dtype=np.uint8),
+            prune_cp_slice=np.frombuffer(p_cp, dtype=np.uint8),
+            prune_ud_slice=np.frombuffer(p_ud, dtype=np.uint8),
+        )
+    except OSError:
+        pass
+
+
+def _load_tables():
+    with np.load(_TABLES_PATH) as data:
+        co_moves = data['co_moves']
+        eo_moves = data['eo_moves']
+        slice_moves = data['slice_moves']
+        cp_moves = data['cp_moves']
+        ud_moves = data['ud_moves']
+        sp_moves = data['sp_moves']
+        p_co = data['prune_co_slice']
+        p_eo = data['prune_eo_slice']
+        p_cp = data['prune_cp_slice']
+        p_ud = data['prune_ud_slice']
+
+        return (
+            tuple(map(tuple, co_moves.tolist())),
+            tuple(map(tuple, eo_moves.tolist())),
+            tuple(map(tuple, slice_moves.tolist())),
+            [tuple(row) for row in cp_moves.tolist()],
+            [tuple(row) for row in ud_moves.tolist()],
+            [tuple(row) for row in sp_moves.tolist()],
+            p_co.tobytes(),
+            p_eo.tobytes(),
+            p_cp.tobytes(),
+            p_ud.tobytes(),
+        )
+
+
+@cache
+def _get_tables():
+    if _TABLES_PATH.exists():
+        try:
+            return _load_tables()
+        except Exception:
+            pass
+    tables = _build_tables()
+    _save_tables(tables)
+    return tables
 
 
 def _ida_star(start_coords, goal_coords, moves_abc, prune_ac, prune_bc, size_c, faces, max_depth):
