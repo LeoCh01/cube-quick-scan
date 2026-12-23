@@ -3,8 +3,7 @@ from time import time
 from pathlib import Path
 
 from src.constants import FACES, COLOR_DEVIATION, CORNER_FACELETS, EDGE_FACELETS, CUBIE_MOVES, Cubie
-from src.kociemba import solve as solve1
-from src.kociemba2 import solve as solve2
+from src.kociemba import solve
 
 _COLORS_PATH = Path(__file__).resolve().parent.parent / 'config' / 'colors.json'
 
@@ -180,11 +179,6 @@ if __name__ == "__main__":
     print(cube)
 
     st = time()
-    sol1 = solve1(cube.cubie)
-    print(f"Solution 1: {sol1}")
-    print(f"Time taken for solve1: {time() - st:.6f} seconds")
-
-    st = time()
-    sol2 = solve2(cube.cubie)
-    print(f"Solution 2: {sol2}")
-    print(f"Time taken for solve2: {time() - st:.6f} seconds")
+    solution = solve(cube.cubie)
+    print(f"Solution: {solution}")
+    print(f"Time taken: {time() - st:.6f} seconds")
