@@ -2,10 +2,9 @@ import json
 import numpy as np
 from pathlib import Path
 
-from src.constants import VALID_CUBIES, CUBIES, COLOR_DEVIATION, FACE_KEY, FACE_KEY2
+from src.constants import FACES, COLOR_DEVIATION, CORNER_FACELETS, EDGE_FACELETS
 
-_ROOT_DIR = Path(__file__).resolve().parent.parent
-_COLORS_PATH = _ROOT_DIR / 'config' / 'colors.json'
+_COLORS_PATH = Path(__file__).resolve().parent.parent / 'config' / 'colors.json'
 
 
 def _load_colors() -> dict[str, tuple]:
@@ -24,8 +23,8 @@ class Cube:
     colors = _load_colors()
 
     def __init__(self):
-        self.cube: dict[str, list[list[str]]] | None = None
-        self._candidates: dict[str, list[list[list[str]]]] = {}
+        self.cube: dict[str, list[list[str]]] = {}
+        self.cubie: dict[str, list[int]] = {}
         self.set_new_cube()
 
     @staticmethod
@@ -35,125 +34,146 @@ class Cube:
 
     @staticmethod
     def get_approx_color(color: tuple) -> str:
-        min_dist = float('inf')
-        closest_label = '.'
-        for label, c in Cube.colors.items():
-            dist = np.linalg.norm(np.array(color) - np.array(c))
-            if dist < min_dist:
-                min_dist = dist
-                closest_label = label
-        return closest_label if min_dist < COLOR_DEVIATION else '.'
+        target = np.asarray(color)
+        distances = {
+            label: float(np.linalg.norm(target - np.asarray(c)))
+            for label, c in Cube.colors.items()
+        }
+        closest_label = min(distances, key=distances.get)
+
+        # return closest_label if distances[closest_label] < COLOR_DEVIATION else '.'
+        return closest_label
+
+    @staticmethod
+    def _make_grid(fill: str) -> list[list[str]]:
+        return [[fill] * 3 for _ in range(3)]
 
     def set_new_cube(self) -> None:
-        self.cube = {f: [[f] * 3 for _ in range(3)] for f in ['L', 'F', 'R', 'B', 'U', 'D']}
-        self._candidates = {}
-
-    def clear_cube(self) -> None:
-        self.cube = {f: [['.'] * 3 for _ in range(3)] for f in ['L', 'F', 'R', 'B', 'U', 'D']}
-        self._candidates = {}
-
-    def scanned_faces(self) -> int:
-        return len(self._candidates)
-
-    def is_complete(self) -> bool:
-        return self.scanned_faces() == 6 and all(
-            Cube._count_known(candidates[0]) == 9 for candidates in self._candidates.values()
-        )
-
-    @staticmethod
-    def _rotate_90cw(grid: list) -> list:
-        return [[grid[2 - j][i] for j in range(3)] for i in range(3)]
-
-    def _is_valid(self) -> bool:
-        seen: set[int] = set()
-        for stickers in CUBIES:
-            mask = 0
-            for face, i, j in stickers:
-                c = self.cube[face][i][j]
-                if c == '.':
-                    break
-                mask |= 1 << (ord(c) - ord('A'))
-            else:
-                if mask not in VALID_CUBIES or mask in seen:
-                    return False
-                seen.add(mask)
-        return True
-
-    def _try_orientation(self) -> bool:  # find working cube configuration
-        face_keys = list(self._candidates.keys())
-
-        for fk in face_keys:
-            self.cube[fk] = [['.'] * 3 for _ in range(3)]
-
-        def backtrack(i: int) -> bool:
-            if i == len(face_keys):
-                return True
-            fk = face_keys[i]
-            for candidate in self._candidates[fk]:
-                self.cube[fk] = candidate
-                if self._is_valid():
-                    if backtrack(i + 1):
-                        return True
-            self.cube[fk] = [['.'] * 3 for _ in range(3)]
-            return False
-
-        if backtrack(0):
-            return True
-
-        return False
-
-    @staticmethod
-    def _count_known(grid: list[list[str]]) -> int:
-        return sum(c != '.' for row in grid for c in row)
-
-    def add_face(self, face: str, is_color: bool = True) -> bool:
-        if is_color:
-            face = ''.join(FACE_KEY.get(c, c) for c in face)
-        face_key = face[4]
-        grid = [[face[i * 3 + j] for j in range(3)] for i in range(3)]
-
-        existing = self._candidates.get(face_key)
-        if existing is not None:
-            existing_grid = existing[0]
-            if Cube._count_known(existing_grid) == 9:
-                return False
-            if Cube._count_known(grid) < Cube._count_known(existing_grid):
-                return False
-
-        prev_cube = {fk: [row[:] for row in grid] for fk, grid in self.cube.items()}
-        prev_candidates = {
-            fk: [[row[:] for row in candidate] for candidate in candidates]
-            for fk, candidates in self._candidates.items()
+        self.cube = {face: self._make_grid(face) for face in FACES}
+        self.cubie = {
+            'ep': list(range(12)),
+            'eo': [0] * 12,
+            'cp': list(range(8)),
+            'co': [0] * 8,
         }
 
-        self._candidates[face_key] = [grid]
-        for _ in range(3):
-            self._candidates[face_key].append(Cube._rotate_90cw(self._candidates[face_key][-1]))
+    def clear_cube(self) -> None:
+        self.cube = {face: self._make_grid('.') for face in FACES}
+        self.cubie = {}
 
-        if self._try_orientation():
-            return True
+    def is_complete(self) -> bool:
+        return all(
+            sum(c != '.' for row in grid for c in row) == 9
+            for grid in self.cube.values()
+        )
 
-        # face failed, restore previous state
-        self._candidates = prev_candidates
-        self.cube = prev_cube
-        return False
+    def add_face(self, face: str) -> bool:
+        face_key = face[4]
+        if face_key not in self.cube:
+            return False
+        self.cube[face_key] = [[face[i * 3 + j] for j in range(3)] for i in range(3)]
+        return True
+
+    def cube_to_cubie(self) -> None:
+        cubie: dict[str, list[int]] = {'ep': [], 'eo': [], 'cp': [], 'co': []}
+
+        for facelets in CORNER_FACELETS:
+            colors = [self.cube[f][r][c] for f, r, c in facelets]
+            ori = next((i for i, color in enumerate(colors) if color in 'UD'), None)
+            if ori is None:
+                raise ValueError('Invalid corner state')
+
+            idx = next(
+                (
+                    i for i, home in enumerate(CORNER_FACELETS)
+                    if all(
+                        home_color == colors[(ori + k) % 3]
+                        for k, (home_color, _, _) in enumerate(home)
+                    )
+                ),
+                None,
+            )
+            if idx is None:
+                raise ValueError('Invalid corner state')
+
+            cubie['cp'].append(idx)
+            cubie['co'].append(ori)
+
+        for facelets in EDGE_FACELETS:
+            colors = [self.cube[f][r][c] for f, r, c in facelets]
+            for idx, home in enumerate(EDGE_FACELETS):
+                home_colors = [f for f, _, _ in home]
+                if colors == home_colors:
+                    cubie['ep'].append(idx)
+                    cubie['eo'].append(0)
+                    break
+                if colors == home_colors[::-1]:
+                    cubie['ep'].append(idx)
+                    cubie['eo'].append(1)
+                    break
+            else:
+                raise ValueError('Invalid edge state')
+
+        self.cubie = cubie
+
+    def cubie_to_cube(self) -> None:
+        if not self.cubie:
+            raise ValueError('Cubie state is empty')
+
+        for face in FACES:
+            self.cube[face][1][1] = face
+
+        for facelets, idx, ori in zip(CORNER_FACELETS, self.cubie['cp'], self.cubie['co']):
+            for k, (color, _, _) in enumerate(CORNER_FACELETS[idx]):
+                face, row, col = facelets[(k + ori) % 3]
+                self.cube[face][row][col] = color
+
+        for facelets, idx, ori in zip(EDGE_FACELETS, self.cubie['ep'], self.cubie['eo']):
+            for k, (color, _, _) in enumerate(EDGE_FACELETS[idx]):
+                face, row, col = facelets[(k + ori) % 2]
+                self.cube[face][row][col] = color
+
+    # def __str__(self) -> str:
+    #     def colored_char(char: str) -> str:
+    #         if char not in Cube.colors:
+    #             return char
+    #         b, g, r = (int(max(0, min(255, v))) for v in Cube.colors[char])
+    #         return f'\033[48;2;{r};{g};{b}m{char}\033[0m'
+        
+    #     def row_str(face: str, row: int) -> str:
+    #         return ' '.join(colored_char(c) for c in self.cube[face][row])
+
+    #     res = []
+    #     for row in range(3):
+    #         res.append(' ' * 6 + row_str('U', row))
+    #     for row in range(3):
+    #         res.append(' '.join(row_str(face, row) for face in FACES[:4]))
+    #     for row in range(3):
+    #         res.append(' ' * 6 + row_str('D', row))
+
+    #     return '\n'.join(res)
 
     def __str__(self) -> str:
-        if self.cube is None:
-            return 'Cube not initialized'
+        p = ''
+        p2 = ''
+        v = 3
+
+        def colored_char(char: str) -> str:
+            if char not in Cube.colors:
+                return char
+            b, g, r = (int(max(0, min(255, v))) for v in Cube.colors[char])
+            return f'\033[48;2;{r};{g};{b}m{'   '}\033[0m'  # v
+        
+        def row_str(face: str, row: int) -> str:
+            return f'{p}'.join(colored_char(c) for c in self.cube[face][row])
 
         res = []
         for row in range(3):
-            res.append(' ' * 6 + ' '.join(FACE_KEY2.get(x, x) for x in self.cube['U'][row]))
+            res.append(' ' * (v * 3 + len(p) * 2 + len(p2)) + row_str('U', row))
         for row in range(3):
-            res.append(
-                ' '.join(FACE_KEY2.get(x, x) for x in self.cube['L'][row]) + ' ' +
-                ' '.join(FACE_KEY2.get(x, x) for x in self.cube['F'][row]) + ' ' +
-                ' '.join(FACE_KEY2.get(x, x) for x in self.cube['R'][row]) + ' ' +
-                ' '.join(FACE_KEY2.get(x, x) for x in self.cube['B'][row])
-            )
+            res.append(f'{p2}'.join(row_str(face, row) for face in FACES[:4]))
         for row in range(3):
-            res.append(' ' * 6 + ' '.join(FACE_KEY2.get(x, x) for x in self.cube['D'][row]))
+            res.append(' ' * (v * 3 + len(p) * 2 + len(p2)) + row_str('D', row))
 
         return '\n'.join(res)
 
@@ -162,10 +182,8 @@ if __name__ == "__main__":
     cube = Cube()
     cube.clear_cube()
 
-    cube.add_face("YYYYYYYYY")
-    cube.add_face("OOOOOOOOO")
-    cube.add_face("GGGGGGGGG")
-    cube.add_face("RRRRRRRRR")
-    cube.add_face("BBBBBBBBB")
-    cube.add_face("WWWWWWWWW")
+    for face in FACES:
+        cube.add_face(face * 9)
+
     print(cube)
+    print('complete:', cube.is_complete())

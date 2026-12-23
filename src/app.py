@@ -1,9 +1,12 @@
 import cv2
 from enum import Enum
 
-from src.constants import TILE, FACES, FACE_LABELS, FACE_POS, STICKER_CYCLE, KEY_ESC
+from src.constants import TILE, FACES, FACE_LABELS, FACE_POS, KEY_ESC
 from src.cube import Cube
-from src.vision import get_contours, get_avg_color, find_face_contours, sample_face_from_contours, add_text, draw_cube, draw_big_face
+from src.vision import (
+    get_contours, get_avg_color, find_face_contours, sample_face_from_contours,
+    add_text, draw_cube, draw_big_face, face_origin, big_face_rect,
+)
 
 
 class State(Enum):
@@ -12,14 +15,36 @@ class State(Enum):
     SCAN = 3
 
 
-class Controller:
+class App:
     def __init__(self):
         self.state = State.IDLE
-        self.color_state = 0
+        self.cube = Cube()
+        self.calibrate_face = FACES[0]
         self._mouse_x = -1
         self._mouse_y = -1
         self._mouse_click = False
         self.selected_face = None
+
+    def run(self):
+        video = cv2.VideoCapture(0)
+        cv2.namedWindow('output')
+        cv2.setMouseCallback('output', self.mouse_callback)
+
+        while True:
+            ret, frame = video.read()
+            if not ret:
+                break
+
+            frame = cv2.flip(frame, 1)
+
+            key = cv2.waitKeyEx(1)
+            if not self.handle(key, frame):
+                break
+
+            self.draw_ui(frame)
+
+        video.release()
+        cv2.destroyAllWindows()
 
     def mouse_callback(self, event, x, y, flags, param):
         if event == cv2.EVENT_LBUTTONDOWN:
@@ -27,7 +52,7 @@ class Controller:
             self._mouse_y = y
             self._mouse_click = True
 
-    def handle(self, key, img, cube):
+    def handle(self, key, img):
         if key == ord('q'):
             return False
 
@@ -35,15 +60,15 @@ class Controller:
             case State.IDLE:
                 if key == ord('c'):
                     self.state = State.COLOR_CALIBRATE
-                    cube.set_new_cube()
+                    self.cube.set_new_cube()
                 elif key == ord('s'):
-                    cube.clear_cube()
+                    self.cube.clear_cube()
                     self.selected_face = None
                     self.state = State.SCAN
             case State.COLOR_CALIBRATE:
                 self.handle_color_calibration(key, img)
             case State.SCAN:
-                self.handle_scan(key, img, cube)
+                self.handle_scan(key, img)
 
         return True
 
@@ -64,17 +89,17 @@ class Controller:
 
         if key == ord(' '):
             if col is not None:
-                print(f'Calibrated {FACE_LABELS[self.color_state]}: {col}')
-                Cube.set_color(FACES[self.color_state], col)
+                print(f'Calibrated {FACE_LABELS[self.calibrate_face]}: {col}')
+                Cube.set_color(self.calibrate_face, col)
 
-    def handle_scan(self, key, img, cube: Cube):
+    def handle_scan(self, key, img):
         if key == KEY_ESC:
             self.selected_face = None
             self.state = State.IDLE
             return
 
         if self._mouse_click:
-            self._process_scan_click(img, cube)
+            self._process_scan_click(img)
             self._mouse_click = False
 
         raw = cv2.flip(img, 1)
@@ -100,26 +125,16 @@ class Controller:
             return
 
         face = sample_face_from_contours(raw, face_grid)
-        unstable = face.count('.')
-
         if face[4] == '.':
             add_text(img, 'Center color unstable; hold face steady', (TILE, TILE * 4))
-        elif cube.add_face(face):
-            print(f'Scanned face {cube.scanned_faces()}/6: {face}')
+            return
 
-        if unstable:
-            add_text(img, f'Unstable stickers this frame: {unstable}', (TILE, TILE * 5))
-
-        add_text(img, f'Scanned {cube.scanned_faces()}/6', (TILE, TILE * 4))
-
-        if cube.is_complete():
-            self.state = State.IDLE
-            print('Cube scan complete')
+        self.cube.add_face(face)
+        print(f'Scanned face: {face}')
 
     def _face_from_pos(self, img, x, y):
-        for face, (row, col) in FACE_POS.items():
-            fx = col * 3 * TILE + TILE
-            fy = img.shape[0] - 10 * TILE + row * 3 * TILE
+        for face in FACE_POS:
+            fx, fy = face_origin(img, face)
             if fx <= x <= fx + 3 * TILE and fy <= y <= fy + 3 * TILE:
                 return face
         return None
@@ -127,9 +142,9 @@ class Controller:
     def _process_calibrate_click(self, img):
         face = self._face_from_pos(img, self._mouse_x, self._mouse_y)
         if face is not None:
-            self.color_state = FACES.index(face)
+            self.calibrate_face = face
 
-    def _process_scan_click(self, img, cube):
+    def _process_scan_click(self, img):
         x, y = self._mouse_x, self._mouse_y
 
         face = self._face_from_pos(img, x, y)
@@ -137,32 +152,29 @@ class Controller:
             self.selected_face = face if self.selected_face != face else None
             return
 
-        if self.selected_face is not None:
-            for i in range(3):
-                for j in range(3):
-                    sx, sy, _, _ = self._big_face_rect(img)
-                    sx += j * TILE * 2
-                    sy += i * TILE * 2
-                    if sx <= x <= sx + TILE * 2 and sy <= y <= sy + TILE * 2:
-                        current = cube.cube[self.selected_face][i][j]
-                        idx = STICKER_CYCLE.index(current) if current in STICKER_CYCLE else 0
-                        cube.cube[self.selected_face][i][j] = STICKER_CYCLE[(idx + 1) % len(STICKER_CYCLE)]
-                        return
+        if self.selected_face is None:
+            return
+
+        fx, fy, size = big_face_rect(img)
+        cell = TILE * 2
+        if fx <= x < fx + size and fy <= y < fy + size:
+            i = int((y - fy) // cell)
+            j = int((x - fx) // cell)
+            grid = self.cube.cube[self.selected_face]
+            current = grid[i][j]
+            idx = FACES.index(current)
+            grid[i][j] = FACES[(idx + 1) % len(FACES)]
+            return
 
         self.selected_face = None
 
-    @staticmethod
-    def _big_face_rect(img):
-        h, w = img.shape[:2]
-        return (w - 5 * TILE * 2, h // 2 - 3 * TILE * 2 // 2, 3 * TILE * 2, 3 * TILE * 2)
-
-    def draw_ui(self, img, cube: Cube):
+    def draw_ui(self, img):
         highlight_face = None
         if self.state == State.COLOR_CALIBRATE:
-            highlight_face = FACES[self.color_state]
+            highlight_face = self.calibrate_face
         elif self.state == State.SCAN and self.selected_face is not None:
             highlight_face = self.selected_face
-        draw_cube(cube, img, highlight_face)
+        draw_cube(self.cube, img, highlight_face)
 
         add_text(img, 'Press "q" to quit', (img.shape[1] - 120, img.shape[0] - TILE))
 
@@ -170,7 +182,7 @@ class Controller:
             add_text(img, '"c" -> Calibrate color', (TILE, TILE))
             add_text(img, '"s" -> Scan cube faces', (TILE, TILE * 2))
         elif self.state == State.COLOR_CALIBRATE:
-            add_text(img, f'Calibrating: {FACE_LABELS[self.color_state]}', (img.shape[1] - 160, TILE))
+            add_text(img, f'Calibrating: {FACE_LABELS[self.calibrate_face]}', (img.shape[1] - 160, TILE))
             add_text(img, '"ESC" -> Back', (TILE, TILE))
             add_text(img, '"SPACE" -> Set', (TILE, TILE * 2))
             add_text(img, 'Click a cube face to select', (TILE, TILE * 3))
@@ -180,7 +192,5 @@ class Controller:
                 add_text(img, 'Click a face to edit stickers', (TILE, TILE * 3))
             else:
                 add_text(img, 'Editing face — click sticker to cycle', (img.shape[1] - 210, TILE))
-                draw_big_face(cube, self.selected_face, img)
+                draw_big_face(self.cube, self.selected_face, img)
             add_text(img, '"ESC" -> Back', (TILE, TILE))
-            add_text(img, f'Faces scanned: {cube.scanned_faces()}/6', (TILE, TILE * 2))
-

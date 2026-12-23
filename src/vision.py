@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from src.constants import TILE, COLOR_DEVIATION, COLOR_SELECT_COUNT, DEBUG, CANNY_T1, CANNY_T2, DILATE_ITER, FACE_KEY2, FACE_POS
+from src.constants import TILE, COLOR_DEVIATION, COLOR_SELECT_COUNT, DEBUG, CANNY_T1, CANNY_T2, DILATE_ITER, FACE_POS
 from src.cube import Cube
 
 
@@ -12,8 +12,7 @@ def add_text(img, text, position):
 def saturate_image(img):
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     h, s, v = cv2.split(hsv)
-    s = cv2.add(s, 20)
-    s = cv2.min(s, 150)
+    s = cv2.min(cv2.add(s, 20), 150)
     hsv = cv2.merge((h, s, v))
     return cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
 
@@ -21,7 +20,6 @@ def saturate_image(img):
 def nearest_n_center(points, n, tol=1e-9, max_iter=1000):
     points = np.asarray(points, dtype=float)
     center = points.mean(axis=0)
-    nearest_idx = None
 
     for _ in range(max_iter):
         dists = np.linalg.norm(points - center, axis=1)
@@ -29,48 +27,11 @@ def nearest_n_center(points, n, tol=1e-9, max_iter=1000):
         new_center = points[nearest_idx].mean(axis=0)
 
         if np.linalg.norm(new_center - center) <= tol:
-            return new_center, nearest_idx
+            return new_center
 
         center = new_center
 
-    return center, nearest_idx
-
-
-def get_avg_color(img, data):
-    if not data:
-        return None
-
-    points, centers = zip(*data)
-    colors = []
-
-    for contour, center in zip(points, centers):
-        x, y, w, h = cv2.boundingRect(contour)
-        cx, cy = center
-        r = int(min(w, h) * 0.25)
-        x1 = max(0, cx - r)
-        y1 = max(0, cy - r)
-        x2 = min(img.shape[1], cx + r)
-        y2 = min(img.shape[0], cy + r)
-
-        roi = img[y1:y2, x1:x2]
-        if roi.size == 0:
-            continue
-
-        mean_color = roi.mean(axis=(0, 1))
-        colors.append(mean_color)
-
-    if len(colors) < COLOR_SELECT_COUNT:
-        return None
-
-    centroid, _ = nearest_n_center(colors, COLOR_SELECT_COUNT)
-    keep = [c for c in colors if np.linalg.norm(c - centroid) < COLOR_DEVIATION]
-
-    add_text(img, f'{len(keep)}', (TILE, img.shape[0] - TILE * 12))
-
-    for i, c in enumerate(keep):
-        cv2.circle(img, [TILE + 10 * i, img.shape[0] - TILE * 11], 5, c, -1)
-
-    return centroid[:3]
+    return center
 
 
 def _sample_contour_color(img, contour):
@@ -90,6 +51,28 @@ def _sample_contour_color(img, contour):
     return roi.mean(axis=(0, 1))
 
 
+def get_avg_color(img, contours):
+    if not contours:
+        return None
+
+    colors = [
+        c for contour, _ in contours
+        if (c := _sample_contour_color(img, contour)) is not None
+    ]
+    if len(colors) < COLOR_SELECT_COUNT:
+        return None
+
+    centroid = nearest_n_center(colors, COLOR_SELECT_COUNT)
+    keep = [c for c in colors if np.linalg.norm(c - centroid) < COLOR_DEVIATION]
+
+    add_text(img, f'{len(keep)}', (TILE, img.shape[0] - TILE * 12))
+
+    for i, c in enumerate(keep):
+        cv2.circle(img, (TILE + 10 * i, img.shape[0] - TILE * 11), 5, c, -1)
+
+    return centroid[:3]
+
+
 def _order_points(points):
     pts = np.asarray(points, dtype=np.float32).reshape(4, 2)
     rect = np.zeros((4, 2), dtype=np.float32)
@@ -105,10 +88,11 @@ def _order_points(points):
     return rect
 
 
-def _cluster_contours(contours):
-    if not contours:
-        return []
+def _nearest_slot(value):
+    return int(np.argmin([abs(value - (2 * k + 1) / 6) for k in range(3)]))
 
+
+def _cluster_contours(contours):
     items = []
     for contour, center in contours:
         x, y, w, h = cv2.boundingRect(contour)
@@ -116,7 +100,6 @@ def _cluster_contours(contours):
             'contour': contour,
             'center': np.array(center, dtype=np.float32),
             'size': float(max(w, h)),
-            'area': float(cv2.contourArea(contour)),
         })
 
     if not items:
@@ -173,7 +156,7 @@ def find_face_contours(contours):
         if x_len == 0 or y_len == 0:
             continue
 
-        grid = [[None for _ in range(3)] for _ in range(3)]
+        grid = [[None] * 3 for _ in range(3)]
         valid = True
 
         for item in cluster:
@@ -185,8 +168,8 @@ def find_face_contours(contours):
                 valid = False
                 break
 
-            col = int(np.argmin([abs(u - 1 / 6), abs(u - 1 / 2), abs(u - 5 / 6)]))
-            row = int(np.argmin([abs(v - 1 / 6), abs(v - 1 / 2), abs(v - 5 / 6)]))
+            col = _nearest_slot(u)
+            row = _nearest_slot(v)
 
             if grid[row][col] is not None:
                 valid = False
@@ -261,55 +244,45 @@ def get_contours(img):
     return contours_list
 
 
-def draw_cube(cube, img, highlight_face=None):
-    for face, grid in cube.cube.items():
-        face_row, face_col = FACE_POS[face]
-
-        face_x = face_col * 3 * TILE + TILE
-        face_y = img.shape[0] - 10 * TILE + face_row * 3 * TILE
-
-        for i in range(3):
-            for j in range(3):
-                c = grid[i][j]
-
-                x1 = face_x + j * TILE
-                y1 = face_y + i * TILE
-                x2 = x1 + TILE
-                y2 = y1 + TILE
-
-                if c != '.':
-                    color = Cube.colors.get(c, (0, 0, 0))
-                    cv2.rectangle(img, (x1, y1), (x2, y2), color, -1)
-                cv2.rectangle(img, (x1, y1), (x2, y2), (40, 40, 40), 1)
-
-        cv2.rectangle(img, (face_x, face_y), (face_x + 3 * TILE, face_y + 3 * TILE), (80, 80, 80), 2)
-
-    if highlight_face:
-        face_row, face_col = FACE_POS[highlight_face]
-        face_x = face_col * 3 * TILE + TILE
-        face_y = img.shape[0] - 10 * TILE + face_row * 3 * TILE
-        cv2.rectangle(img, (face_x, face_y), (face_x + 3 * TILE, face_y + 3 * TILE), (255, 255, 255), 2)
+def face_origin(img, face):
+    face_row, face_col = FACE_POS[face]
+    return face_col * 3 * TILE + TILE, img.shape[0] - 10 * TILE + face_row * 3 * TILE
 
 
-def draw_big_face(cube, face, img):
-    h, w = img.shape[:2]
-    grid = cube.cube[face]
-    x_offset = w - 5 * TILE * 2
-    y_offset = h // 2 - 3 * TILE * 2 // 2
-
+def _draw_grid(img, grid, x, y, tile):
     for i in range(3):
         for j in range(3):
             c = grid[i][j]
-            x1 = x_offset + j * TILE * 2
-            y1 = y_offset + i * TILE * 2
-            x2 = x1 + TILE * 2
-            y2 = y1 + TILE * 2
+            x1 = x + j * tile
+            y1 = y + i * tile
+            x2 = x1 + tile
+            y2 = y1 + tile
 
             if c != '.':
                 color = Cube.colors.get(c, (0, 0, 0))
                 cv2.rectangle(img, (x1, y1), (x2, y2), color, -1)
             cv2.rectangle(img, (x1, y1), (x2, y2), (40, 40, 40), 1)
 
-    cv2.rectangle(img, (x_offset, y_offset), (x_offset + 3 * TILE * 2, y_offset + 3 * TILE * 2), (255, 255, 255), 2)
-    label = FACE_KEY2.get(face, face)
-    add_text(img, f'{label} ({face})', (x_offset, y_offset - TILE))
+
+def draw_cube(cube, img, highlight_face=None):
+    for face, grid in cube.cube.items():
+        face_x, face_y = face_origin(img, face)
+        _draw_grid(img, grid, face_x, face_y, TILE)
+        cv2.rectangle(img, (face_x, face_y), (face_x + 3 * TILE, face_y + 3 * TILE), (80, 80, 80), 2)
+
+    if highlight_face:
+        face_x, face_y = face_origin(img, highlight_face)
+        cv2.rectangle(img, (face_x, face_y), (face_x + 3 * TILE, face_y + 3 * TILE), (255, 255, 255), 2)
+
+
+def big_face_rect(img):
+    h, w = img.shape[:2]
+    size = 3 * TILE * 2
+    return w - 5 * TILE * 2, h // 2 - size // 2, size
+
+
+def draw_big_face(cube, face, img):
+    x_offset, y_offset, size = big_face_rect(img)
+    _draw_grid(img, cube.cube[face], x_offset, y_offset, TILE * 2)
+    cv2.rectangle(img, (x_offset, y_offset), (x_offset + size, y_offset + size), (255, 255, 255), 2)
+    add_text(img, face, (x_offset, y_offset - TILE))
