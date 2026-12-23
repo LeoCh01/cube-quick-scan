@@ -2,7 +2,7 @@ import json
 import numpy as np
 from pathlib import Path
 
-from src.constants import FACES, COLOR_DEVIATION, CORNER_FACELETS, EDGE_FACELETS
+from src.constants import FACES, COLOR_DEVIATION, CORNER_FACELETS, EDGE_FACELETS, CUBIE_MOVES
 
 _COLORS_PATH = Path(__file__).resolve().parent.parent / 'config' / 'colors.json'
 
@@ -133,25 +133,29 @@ class Cube:
                 face, row, col = facelets[(k + ori) % 2]
                 self.cube[face][row][col] = color
 
-    # def __str__(self) -> str:
-    #     def colored_char(char: str) -> str:
-    #         if char not in Cube.colors:
-    #             return char
-    #         b, g, r = (int(max(0, min(255, v))) for v in Cube.colors[char])
-    #         return f'\033[48;2;{r};{g};{b}m{char}\033[0m'
-        
-    #     def row_str(face: str, row: int) -> str:
-    #         return ' '.join(colored_char(c) for c in self.cube[face][row])
+    def apply_moves(self, moves: str) -> None:
+        parsed = []
+        for token in moves.split():
+            if token not in CUBIE_MOVES:
+                raise ValueError(f'Invalid move: {token}')
+            parsed.append(token)
 
-    #     res = []
-    #     for row in range(3):
-    #         res.append(' ' * 6 + row_str('U', row))
-    #     for row in range(3):
-    #         res.append(' '.join(row_str(face, row) for face in FACES[:4]))
-    #     for row in range(3):
-    #         res.append(' ' * 6 + row_str('D', row))
+        for token in parsed:
+            self._apply_cubie_move(CUBIE_MOVES[token])
 
-    #     return '\n'.join(res)
+        self.cubie_to_cube()
+
+    def _apply_cubie_move(self, move: dict[str, list[int]]) -> None:
+        cubie = self.cubie
+        ep, eo = cubie['ep'], cubie['eo']
+        cp, co = cubie['cp'], cubie['co']
+        m_ep, m_eo = move['ep'], move['eo']
+        m_cp, m_co = move['cp'], move['co']
+
+        cubie['ep'] = [ep[m_ep[i]] for i in range(12)]
+        cubie['eo'] = [(eo[m_ep[i]] + m_eo[i]) % 2 for i in range(12)]
+        cubie['cp'] = [cp[m_cp[i]] for i in range(8)]
+        cubie['co'] = [(co[m_cp[i]] + m_co[i]) % 3 for i in range(8)]
 
     def __str__(self) -> str:
         p = ''
@@ -185,5 +189,7 @@ if __name__ == "__main__":
     for face in FACES:
         cube.add_face(face * 9)
 
+    cube.cube_to_cubie()
+
+    cube.apply_moves("U R U' L2 D F2 B' R2 D' L F' B2 U2")
     print(cube)
-    print('complete:', cube.is_complete())
