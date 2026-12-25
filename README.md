@@ -1,4 +1,4 @@
-# cube-cv
+# cube-quick-scan
 
 Rubik's Cube scanner & solver with kociemba algorithm.
 
