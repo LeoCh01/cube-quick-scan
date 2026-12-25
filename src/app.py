@@ -24,6 +24,7 @@ class App:
         self._mouse_y = -1
         self._mouse_click = False
         self.selected_face = None
+        self.solution = None
 
     def run(self):
         video = cv2.VideoCapture(0)
@@ -42,6 +43,7 @@ class App:
                 break
 
             self.draw_ui(frame)
+            cv2.imshow('output', frame)
 
         video.release()
         cv2.destroyAllWindows()
@@ -61,10 +63,16 @@ class App:
                 if key == ord('c'):
                     self.state = State.COLOR_CALIBRATE
                     self.cube.set_new_cube()
+                    self.solution = None
                 elif key == ord('s'):
-                    self.cube.clear_cube()
                     self.selected_face = None
                     self.state = State.SCAN
+                    self.solution = None
+                elif key == ord('x'):
+                    try:
+                        self.solution = self.cube.solve()
+                    except ValueError:
+                        self.solution = 'Cube not solvable'
             case State.COLOR_CALIBRATE:
                 self.handle_color_calibration(key, img)
             case State.SCAN:
@@ -95,7 +103,13 @@ class App:
     def handle_scan(self, key, img):
         if key == KEY_ESC:
             self.selected_face = None
+            self.cube.align_faces()
             self.state = State.IDLE
+            return
+
+        if key == ord('c'):
+            self.cube.clear_cube()
+            self.selected_face = None
             return
 
         if self._mouse_click:
@@ -160,10 +174,7 @@ class App:
         if fx <= x < fx + size and fy <= y < fy + size:
             i = int((y - fy) // cell)
             j = int((x - fx) // cell)
-            grid = self.cube.cube[self.selected_face]
-            current = grid[i][j]
-            idx = FACES.index(current)
-            grid[i][j] = FACES[(idx + 1) % len(FACES)]
+            self.cube.cycle_sticker(self.selected_face, i, j)
             return
 
         self.selected_face = None
@@ -181,6 +192,14 @@ class App:
         if self.state == State.IDLE:
             add_text(img, '"c" -> Calibrate color', (TILE, TILE))
             add_text(img, '"s" -> Scan cube faces', (TILE, TILE * 2))
+            add_text(img, '"x" -> Solve', (TILE, TILE * 3))
+            if self.solution:
+                scale = 0.8
+                (w, h), _ = cv2.getTextSize(self.solution, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)
+                while w > img.shape[1] - 20 and scale > 0.4:
+                    scale -= 0.05
+                    (w, h), _ = cv2.getTextSize(self.solution, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)
+                add_text(img, self.solution, ((img.shape[1] - w) // 2, (img.shape[0] + h) // 2), scale, 2)
         elif self.state == State.COLOR_CALIBRATE:
             add_text(img, f'Calibrating: {FACE_LABELS[self.calibrate_face]}', (img.shape[1] - 160, TILE))
             add_text(img, '"ESC" -> Back', (TILE, TILE))
@@ -194,3 +213,6 @@ class App:
                 add_text(img, 'Editing face — click sticker to cycle', (img.shape[1] - 210, TILE))
                 draw_big_face(self.cube, self.selected_face, img)
             add_text(img, '"ESC" -> Back', (TILE, TILE))
+            add_text(img, '"c" -> Clear cube', (TILE, TILE * 2))
+            if not self.cube.has_valid_orientation():
+                add_text(img, 'Cube not correct', (TILE, TILE * 5))

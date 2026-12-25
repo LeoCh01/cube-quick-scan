@@ -47,6 +47,19 @@ EDGE_FACELETS = [
     (('B', 1, 0), ('R', 1, 2)),
 ]
 
+class Facelets(NamedTuple):
+    L: str
+    F: str
+    R: str
+    B: str
+    U: str
+    D: str
+
+    @classmethod
+    def solved(cls) -> 'Facelets':
+        return cls(*(face * 9 for face in FACES))
+
+
 class Cubie(NamedTuple):
     cp: tuple[int, ...]
     co: tuple[int, ...]

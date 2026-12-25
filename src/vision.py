@@ -1,12 +1,12 @@
 import cv2
 import numpy as np
 
-from src.constants import TILE, COLOR_DEVIATION, COLOR_SELECT_COUNT, DEBUG, CANNY_T1, CANNY_T2, DILATE_ITER, FACE_POS
+from src.constants import TILE, FACES, COLOR_DEVIATION, COLOR_SELECT_COUNT, DEBUG, CANNY_T1, CANNY_T2, DILATE_ITER, FACE_POS
 from src.cube import Cube
 
 
-def add_text(img, text, position):
-    cv2.putText(img, text, position, cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 0, 0))
+def add_text(img, text, position, scale=0.4, thickness=1):
+    cv2.putText(img, text, position, cv2.FONT_HERSHEY_SIMPLEX, scale, (200, 0, 0), thickness)
 
 
 def saturate_image(img):
@@ -249,10 +249,10 @@ def face_origin(img, face):
     return face_col * 3 * TILE + TILE, img.shape[0] - 10 * TILE + face_row * 3 * TILE
 
 
-def _draw_grid(img, grid, x, y, tile):
+def _draw_grid(img, face, x, y, tile):
     for i in range(3):
         for j in range(3):
-            c = grid[i][j]
+            c = face[i * 3 + j]
             x1 = x + j * tile
             y1 = y + i * tile
             x2 = x1 + tile
@@ -265,9 +265,9 @@ def _draw_grid(img, grid, x, y, tile):
 
 
 def draw_cube(cube, img, highlight_face=None):
-    for face, grid in cube.cube.items():
+    for face in FACES:
         face_x, face_y = face_origin(img, face)
-        _draw_grid(img, grid, face_x, face_y, TILE)
+        _draw_grid(img, getattr(cube.cube, face), face_x, face_y, TILE)
         cv2.rectangle(img, (face_x, face_y), (face_x + 3 * TILE, face_y + 3 * TILE), (80, 80, 80), 2)
 
     if highlight_face:
@@ -283,6 +283,6 @@ def big_face_rect(img):
 
 def draw_big_face(cube, face, img):
     x_offset, y_offset, size = big_face_rect(img)
-    _draw_grid(img, cube.cube[face], x_offset, y_offset, TILE * 2)
+    _draw_grid(img, getattr(cube.cube, face), x_offset, y_offset, TILE * 2)
     cv2.rectangle(img, (x_offset, y_offset), (x_offset + size, y_offset + size), (255, 255, 255), 2)
     add_text(img, face, (x_offset, y_offset - TILE))
